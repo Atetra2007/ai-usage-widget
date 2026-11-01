@@ -318,6 +318,19 @@ def apply_transparency(hwnd, form=None):
     _dwm_set(hwnd, 2, 1)             # 关掉非客户区渲染（阴影）
 
 
+def keep_mica_off():
+    """pywebview 在深色主题下会把窗口设成 Mica（attr 38 = 2），之后每收到一次系统的 UserPreferenceChanged
+    就再设一遍。不在前台的窗口 Mica 是实心的 #202020，透明窗口就整块变成不透明，直到下次重新应用透明。
+    所以换掉它的这一步，窗口从创建起就不用系统背景。"""
+    from webview.platforms.winforms import BrowserView
+
+    def update_title_bar_theme(form):
+        hwnd = int(form.Handle.ToInt64())
+        _dwm_set(hwnd, 20, 1 if system_dark() else 0)
+        _dwm_set(hwnd, 38, 1)  # DWMSBT_NONE
+    BrowserView.BrowserForm.update_title_bar_theme = update_title_bar_theme
+
+
 def single_instance():
     """同一时间只运行一个；自动重启时会等旧进程退出。"""
     if not IS_WIN:
@@ -609,6 +622,11 @@ def win32_tweaks(api):
         except Exception:
             log_error("reapply transparency")
 
+    def backdrop():
+        v = ctypes.c_int(-1)  # Win10 没有这个属性，读不到时保持 -1
+        ctypes.windll.dwmapi.DwmGetWindowAttribute(hwnd, 38, ctypes.byref(v), 4)  # DWMWA_SYSTEMBACKDROP_TYPE
+        return v.value
+
     shell = user32.GetShellWindow()
     desktop = user32.GetDesktopWindow()
     my_pid = os.getpid()
@@ -688,10 +706,13 @@ def win32_tweaks(api):
         sig, t_start, t_reapply = display_sig(), time.time(), time.time()
         while not ENGINE.stop.is_set():
             try:
-                s2 = display_sig()
+                s2, b = display_sig(), backdrop()
                 if s2 != sig:
                     reapply(f"display changed {sig} -> {s2}")
                     sig, t_reapply = s2, time.time()
+                elif b > 1:  # 系统背景（Mica / 亚克力）被打开了，窗口此时是不透明的
+                    reapply(f"backdrop was {b}")
+                    t_reapply = time.time()
                 elif time.time() - t_start < 300 and time.time() - t_reapply > 30:
                     reapply(None)  # 开机后显卡驱动 / 显示器可能还会重置一次，前 5 分钟定时补一次
                     t_reapply = time.time()
@@ -934,6 +955,11 @@ def main():
     dv = debug_variant()
     if dv is not None:
         log_debug(f"debug variant {dv}")
+    if IS_WIN and dv not in (0, 1, 2):
+        try:
+            keep_mica_off()
+        except Exception:
+            log_error("keep_mica_off")
     win = webview.create_window(
         TITLE, paths.UI_HTML, js_api=api, width=W0, height=H0, x=x, y=y, min_size=(60, 24),
         resizable=False, frameless=True, easy_drag=False,

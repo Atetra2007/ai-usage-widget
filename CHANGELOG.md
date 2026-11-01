@@ -3,6 +3,16 @@
 每个版本的说明会自动出现在 GitHub Release 页面上。
 Each section below becomes the notes of the matching GitHub release.
 
+## 未发布 · Unreleased
+
+**修复**
+
+- 彻底修复小组件变成不透明的问题。真正的原因是：深色主题下，pywebview 每收到一次系统的偏好设置变更通知，就把窗口的系统背景改回 Mica，而不在前台的窗口 Mica 是实心的 `#202020`，所以开机后或用着用着都可能突然变成不透明。现在窗口不再使用系统背景；万一被其他程序改掉，也会在 2 秒内自动恢复。
+
+**English**
+
+- Fixed the widget turning opaque for good. The real cause: on the dark theme, pywebview switched the window back to the Mica backdrop on every system preference change, and Mica is solid `#202020` on a window that isn't in the foreground, so it could turn opaque after a reboot or at any time later. The window no longer uses a system backdrop, and recovers within 2 seconds if something else changes it.
+
 ## v1.1.0 — 2026-10-30
 
 **新功能**
