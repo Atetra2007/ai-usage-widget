@@ -53,6 +53,17 @@ def log_error(where):
         pass
 
 
+def shutting_down():
+    """Windows 正在关机 / 注销。这时桌面已经在关，新开的进程起不来（0xc0000142），
+    还会弹「应用程序无法正常启动」，所以采集和自动重启都先停下。"""
+    if ENGINE is not None and ENGINE.ending.is_set():
+        return True
+    if IS_WIN:
+        import ctypes
+        return bool(ctypes.windll.user32.GetSystemMetrics(0x2000))  # SM_SHUTTINGDOWN
+    return False
+
+
 # ---------------------------------------------------------------- 采集
 class Engine:
     def __init__(self, st):
@@ -72,6 +83,7 @@ class Engine:
         self.lock = threading.Lock()
         self.state = {}
         self.stop = threading.Event()
+        self.ending = threading.Event()  # 收到了关机 / 注销通知（watch_session_end）
         self._slots_logged = None
 
     def _make_local(self):
@@ -85,10 +97,11 @@ class Engine:
 
     def _loop(self, name, interval, fn):
         while not self.stop.is_set():
-            try:
-                fn()
-            except Exception:
-                log_error(name)
+            if not shutting_down():  # 关机时 nvidia-smi 每 2 秒开一次就会弹报错
+                try:
+                    fn()
+                except Exception:
+                    log_error(name)
             self.stop.wait(interval)
 
     def _slow(self):
@@ -344,6 +357,55 @@ def single_instance():
         ctypes.windll.kernel32.CloseHandle(h)
         time.sleep(0.25)
     return False
+
+
+def watch_session_end():
+    """关机 / 注销时 Windows 给各个程序发 WM_QUERYENDSESSION，有程序没退就停在「正在关闭 N 个应用」的界面等着。
+    收到就暂停采集；用户点了取消（WM_ENDSESSION 的 wParam 为 0）再恢复。
+    这条消息只发给顶层窗口，pywebview 的窗口又不归我们处理，所以单独建一个不显示的顶层窗口来收。"""
+    import ctypes
+    from ctypes import wintypes
+    u32, k32 = ctypes.WinDLL("user32"), ctypes.WinDLL("kernel32")  # 单独一份，改 argtypes 不影响别处
+    LRESULT = ctypes.c_ssize_t
+    WNDPROC = ctypes.WINFUNCTYPE(LRESULT, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
+    u32.DefWindowProcW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+    u32.DefWindowProcW.restype = LRESULT
+    u32.CreateWindowExW.argtypes = [wintypes.DWORD, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.DWORD,
+                                    ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+                                    wintypes.HWND, wintypes.HMENU, wintypes.HINSTANCE, wintypes.LPVOID]
+    u32.CreateWindowExW.restype = wintypes.HWND
+    k32.GetModuleHandleW.restype = wintypes.HMODULE
+
+    class WNDCLASSW(ctypes.Structure):
+        _fields_ = [("style", wintypes.UINT), ("lpfnWndProc", WNDPROC), ("cbClsExtra", ctypes.c_int),
+                    ("cbWndExtra", ctypes.c_int), ("hInstance", wintypes.HINSTANCE), ("hIcon", wintypes.HICON),
+                    ("hCursor", wintypes.HANDLE), ("hbrBackground", wintypes.HBRUSH),
+                    ("lpszMenuName", wintypes.LPCWSTR), ("lpszClassName", wintypes.LPCWSTR)]
+
+    def proc(hwnd, msg, wp, lp):
+        if msg == 0x0011:  # WM_QUERYENDSESSION
+            if not ENGINE.ending.is_set():
+                ENGINE.ending.set()
+                log_debug("session ending: collectors paused")
+            return 1
+        if msg == 0x0016 and not wp and ENGINE.ending.is_set():  # WM_ENDSESSION，wParam 为 0：关机被取消了
+            ENGINE.ending.clear()
+            log_debug("session end cancelled: collectors resumed")
+            return 0
+        return u32.DefWindowProcW(hwnd, msg, wp, lp)
+
+    def run():
+        wc = WNDCLASSW(lpfnWndProc=WNDPROC(proc), hInstance=k32.GetModuleHandleW(None),
+                       lpszClassName="AIUsageWidgetSession")
+        if not u32.RegisterClassW(ctypes.byref(wc)) or not u32.CreateWindowExW(
+                0, wc.lpszClassName, TITLE + " session", 0, 0, 0, 0, 0, None, None, wc.hInstance, None):
+            log_debug(f"session window failed: {ctypes.GetLastError()}")
+            return
+        msg = wintypes.MSG()
+        while u32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
+            u32.TranslateMessage(ctypes.byref(msg))
+            u32.DispatchMessageW(ctypes.byref(msg))
+    threading.Thread(target=run, daemon=True).start()
 
 
 class Api:
@@ -701,8 +763,31 @@ def win32_tweaks(api):
         sm = user32.GetSystemMetrics  # 显示器数量 + 虚拟桌面范围 + 本窗口 DPI
         return sm(80), sm(76), sm(77), sm(78), sm(79), user32.GetDpiForWindow(hwnd)
 
+    class POINT(ctypes.Structure):
+        _fields_ = [("x", ctypes.c_long), ("y", ctypes.c_long)]
+
+    def webview_offset():
+        """WebView2 控件（窗体里唯一的子窗口）相对窗体左上角的偏移，正常是 (0, 0)。"""
+        child = user32.GetWindow(hwnd, 5)  # GW_CHILD
+        if not child:
+            return None, None
+        r, o = RECT(), POINT()
+        user32.GetWindowRect(child, ctypes.byref(r))
+        user32.ClientToScreen(hwnd, ctypes.byref(o))
+        return (r.l - o.x, r.t - o.y), child
+
+    def fix_webview(child, off, hidden):
+        """WebView2 控件偶尔会被挪到窗体外面（见过往下偏 76 像素，150% 缩放下正好是窗体高度的 1.5 倍）：
+        窗体还在、网页也正常，但窗体里什么都没画，整块透明，小组件就“消失”了，WinForms 自己不会挪回来。
+        挪回左上角，并把当时的情况记下来，方便以后查是哪一步把它挤走的。"""
+        w = RECT()
+        user32.GetWindowRect(hwnd, ctypes.byref(w))
+        log_debug(f"webview was off by {off}, moved back: window ({w.l},{w.t},{w.r},{w.b}) "
+                  f"page {api._size} hidden={hidden}")
+        user32.SetWindowPos(child, 0, 0, 0, 0, 0, 0x0001 | 0x0004 | 0x0010)  # NOSIZE | NOZORDER | NOACTIVATE
+
     def watch():
-        hidden, streak = False, 0
+        hidden, streak, off_prev = False, 0, None
         sig, t_start, t_reapply = display_sig(), time.time(), time.time()
         while not ENGINE.stop.is_set():
             try:
@@ -716,6 +801,11 @@ def win32_tweaks(api):
                 elif time.time() - t_start < 300 and time.time() - t_reapply > 30:
                     reapply(None)  # 开机后显卡驱动 / 显示器可能还会重置一次，前 5 分钟定时补一次
                     t_reapply = time.time()
+                off, child = webview_offset()
+                if off and off != (0, 0) and off == off_prev:  # 连续两次一样才算：拖动时两次读数之间窗口可能在动
+                    fix_webview(child, off, hidden)
+                    off = None
+                off_prev = off
                 fs, info = (False, None)
                 if SETTINGS.get("hide_on_fullscreen", True):
                     fs, info = is_fullscreen(user32.GetForegroundWindow())
@@ -736,6 +826,8 @@ def win32_tweaks(api):
 
 def restart_self(api, why, env_count=None):
     """重启自己。env_count 是额外要 +1 的计数（环境变量名），用来限制同一种原因的重启次数。"""
+    if shutting_down():  # 关机时 WebView2 先被关掉也会触发这里，这时再开一个只会弹报错
+        return
     log_debug(f"restart: {why}")
     try:
         import subprocess
@@ -917,6 +1009,11 @@ def main():
     SETTINGS = S.Settings(DATA)
     ENGINE = Engine(SETTINGS)
     ENGINE.start()
+    if IS_WIN:
+        try:
+            watch_session_end()
+        except Exception:
+            log_error("watch_session_end")
     if SETTINGS.get("http_enabled", True):
         for _ in range(20):  # 自动重启时旧进程可能还占着端口
             try:
