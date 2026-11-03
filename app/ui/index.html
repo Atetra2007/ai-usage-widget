@@ -5,26 +5,30 @@
 <title>AI Usage Widget</title>
 <style>
 :root{--ink:#1B1B1A;--ink2:rgba(0,0,0,.6);--ink3:rgba(0,0,0,.4);--track:rgba(0,0,0,.1);--line:rgba(0,0,0,.08);
-  --bar:rgba(0,0,0,.45);--ok:#23925F;--warn:#B97A06;--bad:#CC4433;--hover:rgba(0,0,0,.06);--panel:rgba(255,255,255,.30);--edge:transparent;--shadow:none}
+  --bar:rgba(0,0,0,.45);--ok:#23925F;--warn:#B97A06;--bad:#CC4433;--hover:rgba(0,0,0,.06);--panel:rgba(255,255,255,.30);--edge:transparent;--shadow:none;--tip:rgba(236,236,232,.62);--tipedge:rgba(0,0,0,.1)}
 body.s-smoke{--ink:#F6F6F4;--ink2:rgba(255,255,255,.70);--ink3:rgba(255,255,255,.46);--track:rgba(255,255,255,.16);--line:rgba(255,255,255,.10);
   --bar:rgba(255,255,255,.6);--ok:#55DBA0;--warn:#FFC24D;--bad:#FF8070;--hover:rgba(255,255,255,.10);--panel:rgba(16,16,18,.64);--edge:rgba(255,255,255,.12);
-  --shadow:0 1px 2px rgba(0,0,0,.45);--ckmark:#111}
+  --shadow:0 1px 2px rgba(0,0,0,.45);--ckmark:#111;--tip:rgba(10,10,12,.76);--tipedge:rgba(255,255,255,.14)}
 body.s-frost{--ink:#161615;--ink2:rgba(0,0,0,.66);--ink3:rgba(0,0,0,.52);--track:rgba(0,0,0,.12);--line:rgba(0,0,0,.08);
   --bar:rgba(0,0,0,.5);--ok:#1E8F5B;--warn:#B07205;--bad:#C93E2E;--hover:rgba(0,0,0,.06);--panel:rgba(250,250,247,.72);--edge:rgba(255,255,255,.7);
-  --shadow:0 0 6px rgba(255,255,255,.5);--ckmark:#fff}
+  --shadow:0 0 6px rgba(255,255,255,.5);--ckmark:#fff;--tip:rgba(236,236,232,.84);--tipedge:rgba(0,0,0,.1)}
 body.s-clear{--ink:#FFFFFF;--ink2:rgba(255,255,255,.86);--ink3:rgba(255,255,255,.72);--track:rgba(255,255,255,.28);--line:rgba(255,255,255,.18);
   --bar:rgba(255,255,255,.9);--ok:#5FF0B0;--warn:#FFC94D;--bad:#FF7F6E;--hover:rgba(255,255,255,.14);--panel:transparent;--edge:transparent;
-  --shadow:0 1px 2px rgba(0,0,0,.9),0 0 6px rgba(0,0,0,.55);--ckmark:#111}
+  --shadow:0 1px 2px rgba(0,0,0,.9),0 0 6px rgba(0,0,0,.55);--ckmark:#111;--tip:rgba(8,8,10,.46);--tipedge:rgba(255,255,255,.14)}
 body.s-clear.open{--panel:rgba(8,8,10,.30)}
 body.s-clear.setting{--panel:rgba(8,8,10,.62)}
-body.s-clear .tr,body.s-clear .dot{box-shadow:0 0 3px rgba(0,0,0,.7)}
+body.s-clear .tr,body.s-clear .st,body.s-clear .dot{box-shadow:0 0 3px rgba(0,0,0,.7)}
 body.s-clear svg.sp{filter:drop-shadow(0 1px 1.5px rgba(0,0,0,.8))}
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{background:transparent;color:var(--ink);overflow:hidden;user-select:none;
   font:12px/1.4 "Segoe UI Variable Text","Segoe UI","Microsoft YaHei UI",system-ui,sans-serif;
   font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;text-shadow:var(--shadow)}
-#app{display:inline-flex;flex-direction:column;background:var(--panel);border:1px solid var(--edge);border-radius:17px}
+#app{display:inline-flex;flex-direction:column;position:relative;background:var(--panel);border:1px solid var(--edge);border-radius:17px}
 body.up #app{flex-direction:column-reverse}
+#tip{position:absolute;z-index:10;display:none;width:max-content;padding:5px 8px;border:.5px solid var(--tipedge);border-radius:8px;background:var(--tip);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);color:var(--ink);font-size:10px;line-height:1.4;pointer-events:none}
+#tip.on{display:block}
+#tip.m,#tip span{color:var(--ink2)}
+#tip span{display:block}
 body.open #app{border-radius:16px;width:300px}
 body.open .pi em{display:none}
 .pill{height:32px;display:flex;align-items:center;justify-content:space-between;padding:0 13px;gap:11px;white-space:nowrap}
@@ -71,6 +75,18 @@ body.open.up .pill{border-bottom:0;border-top:1px solid var(--line)}
 .sg .sn.warn{color:var(--warn)}.sg .sn.bad{color:var(--bad)}
 .sg .sa{text-align:right;color:var(--ink3)}
 .sg .sa button{color:var(--ink);background:var(--hover);padding:1px 6px}
+.sg[data-id]{cursor:pointer;margin:0 -6px;padding:3px 6px 1px;border-radius:6px}
+.sg[data-id]:hover,.sg.op{background:var(--hover)}
+.sd{position:relative;margin:3px 0 5px 2px;padding-left:9px;font-size:10px;line-height:1.3;color:var(--ink2)}
+.sd::before{content:"";position:absolute;left:0;top:1px;bottom:1px;width:1.5px;border-radius:1px;background:var(--ink3);opacity:.45}
+.si{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.si b{font-weight:400;color:var(--ink)}
+.si em{font-style:normal;color:var(--ink3)}
+.sb{display:grid;grid-template-columns:13px 56px minmax(0,1fr);column-gap:5px;align-items:center;margin-top:2px;white-space:nowrap}
+.st{display:block;height:2px;background:var(--track);border-radius:1px;position:relative}
+.st i{position:absolute;left:0;top:0;bottom:0;border-radius:1px;background:var(--bar)}
+.st i.warn{background:var(--warn)}.st i.bad{background:var(--bad)}
+.st s{position:absolute;top:-2px;width:1px;height:6px;background:var(--ink3)}
 .swb{margin-top:5px;padding-top:4px;border-top:1px solid var(--line)}
 .swm{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:11px;color:var(--ink2);min-height:20px;margin-top:2px}
 .swm span{white-space:normal}
@@ -169,6 +185,7 @@ a{color:var(--ink2);text-decoration:underline;text-underline-offset:2px;cursor:p
       <div class="seg"><button id="bPin"></button><button id="bRef" data-t="refresh"></button><button id="bQuit" data-t="quit"></button></div>
     </div>
   </div>
+  <div id="tip"></div>
 </div>
 <script>
 const $=id=>document.getElementById(id);
@@ -181,12 +198,12 @@ zh:{setup_hint:'点这里设置',empty:'还没有选择要显示的内容。',op
  d_codex_ok:'已检测到 Codex 会话记录',d_codex_no_sessions:'已安装 Codex，暂无会话记录（用一次后出现）',d_codex_missing:'未检测到 Codex',
  d_local_ok:'已检测到：{0}',d_local_missing:'未检测到 Bionic / LM Studio 日志',d_gpu_ok:'已检测到 NVIDIA 显卡',d_gpu_missing:'未检测到 nvidia-smi（仅支持 N 卡）',
  how_install:'安装说明',new_badge:'新',data_dir:'数据目录',
- tip_popup:'弹窗模式：悬停展开（点一下切到胶囊模式）',tip_pill:'胶囊模式：只显示胶囊，方便拖动（点一下切到弹窗模式）',tip_today:'本地模型今日 token',
+ tip_popup:'弹窗模式：悬停展开\n点一下切到胶囊模式',tip_pill:'胶囊模式：只显示胶囊，方便拖动\n点一下切到弹窗模式',tip_today:'本地模型今日 token',
  reset_in:'{0} 后重置',window_reset:'窗口已重置',weekly:'本周 {0}%',week_only:'每周额度',today_total:'今日 {0} · 累计 {1}',today_short:'今日 {0}',today_q:'今日 {0}',q_week:'周额度 +{0}%',q_five:'5h 额度 +{0}%',tip_quota:'网页版、Cowork、手机端的 Claude 不在本机留日志，官方接口也只给百分比，没法得到准确 token 数，所以这里显示今天用掉了多少额度（从小组件开始运行起统计）。本机 Claude Code 的 token 会显示在前面。',loading:'读取中',no_data:'暂无数据',
  acc_other:'其他账号',acc_live:'实时',acc_log:'最后使用 {0}',acc_expired:'登录已过期，显示的是最后一次的额度',
  ex_token_expired:'Codex 登录已过期 · 打开 Codex 用一次',ex_network:'网络错误，稍后重试',ex_http:'额度接口 HTTP {0}',
  a_switch:'{0} 快用完了，{1} 还剩 {2}%，可以切过去',
- opt_codex_switch:'Codex 手动切号',sw_used:'已用',sw_week:'周',sw_cur:'当前',sw_go:'切换',sw_save:'保存',sw_add:'添加身份',sw_add_hint:'登录另一个账号或空间',sw_busy:'处理中…',sw_ok:'确认',sw_no:'取消',
+ opt_codex_switch:'Codex 手动切号',sw_used:'已用',sw_week:'周',sw_wk:'周',sw_cur:'当前',sw_go:'切换',sw_save:'保存',sw_add:'添加身份',sw_add_hint:'登录另一个账号或空间',sw_busy:'处理中…',sw_ok:'确认',sw_no:'取消',
  sw_unsaved:'当前登录还没保存',sw_nologin:'请在 Codex 里登录，选好空间后回到这里保存',sw_auth:'当前不是 ChatGPT 登录，无法切换',sw_confirm:'要关闭 Codex，进行中的任务会中断',
  sw_e_cockpit:'请先退出 Cockpit Tools，它会和切号抢同一份令牌',sw_e_foreign:'还有 Codex 命令行在运行，请先结束它',sw_e_unsaved:'当前登录还没保存，请先保存',sw_e_auth_unknown:'当前不是 ChatGPT 登录，未改动',sw_e_close_failed:'Codex 没能关闭，未切换',sw_e_slot_unreadable:'这个身份读不出来，请重新登录一次',sw_e_no_login:'当前没有登录',sw_e_running:'Codex 正在运行',sw_e_failed:'操作失败，详见 error.log',
  e_not_logged_in:'未登录 Claude Code',e_token_expired:'令牌已过期 · 运行一次 claude 刷新',e_refresh_failed:'令牌刷新失败 · 运行一次 claude 重新登录',e_network:'网络错误，稍后重试',e_http:'额度接口 HTTP {0}',
@@ -203,12 +220,12 @@ en:{setup_hint:'Click to set up',empty:'Nothing selected to show yet.',open_sett
  d_codex_ok:'Codex sessions found',d_codex_no_sessions:'Codex installed, no sessions yet',d_codex_missing:'Codex not found',
  d_local_ok:'Found: {0}',d_local_missing:'No Bionic / LM Studio logs found',d_gpu_ok:'NVIDIA GPU found',d_gpu_missing:'nvidia-smi not found (NVIDIA only)',
  how_install:'How to install',new_badge:'new',data_dir:'Data folder',
- tip_popup:'Popup mode: expands on hover (click for pill mode)',tip_pill:'Pill mode: stays compact for easy dragging (click for popup mode)',tip_today:'Local model tokens today',
+ tip_popup:'Popup mode: expands on hover\nClick for pill mode',tip_pill:'Pill mode: stays compact for easy dragging\nClick for popup mode',tip_today:'Local model tokens today',
  reset_in:'resets in {0}',window_reset:'window reset',weekly:'week {0}%',week_only:'weekly limit',today_total:'today {0} · total {1}',today_short:'today {0}',today_q:'today {0}',q_week:'+{0}% of week',q_five:'+{0}% of 5h',tip_quota:'Claude on the web, in Cowork and on mobile leaves no local logs, and the usage API only reports percentages, so exact token counts are not available. This shows how much of your limit you used today (counted while the widget is running). Local Claude Code tokens are shown in front when present.',loading:'loading',no_data:'no data',
  acc_other:'Other account',acc_live:'live',acc_log:'last used {0}',acc_expired:'login expired, showing the last known usage',
  ex_token_expired:'Codex login expired · open Codex once',ex_network:'network error, retrying',ex_http:'usage API HTTP {0}',
  a_switch:'{0} is almost out — {1} has {2}% left, switch to it',
- opt_codex_switch:'Manual Codex account switching',sw_used:'used',sw_week:'week',sw_cur:'current',sw_go:'Switch',sw_save:'Save',sw_add:'Add identity',sw_add_hint:'Sign in to another account or workspace',sw_busy:'working…',sw_ok:'Confirm',sw_no:'Cancel',
+ opt_codex_switch:'Manual Codex account switching',sw_used:'used',sw_week:'week',sw_wk:'wk',sw_cur:'current',sw_go:'Switch',sw_save:'Save',sw_add:'Add identity',sw_add_hint:'Sign in to another account or workspace',sw_busy:'working…',sw_ok:'Confirm',sw_no:'Cancel',
  sw_unsaved:'Current login is not saved yet',sw_nologin:'Sign in to Codex, pick a workspace, then come back to save',sw_auth:'Not a ChatGPT login, cannot switch',sw_confirm:'This closes Codex and interrupts running tasks',
  sw_e_cockpit:'Quit Cockpit Tools first: it competes for the same tokens',sw_e_foreign:'A Codex CLI is still running, end it first',sw_e_unsaved:'Save the current login first',sw_e_auth_unknown:'Not a ChatGPT login, nothing changed',sw_e_close_failed:'Could not close Codex, nothing switched',sw_e_slot_unreadable:'This identity cannot be read, sign in again',sw_e_no_login:'Not signed in',sw_e_running:'Codex is running',sw_e_failed:'Failed, see error.log',
  e_not_logged_in:'Claude Code not logged in',e_token_expired:'token expired · run claude once',e_refresh_failed:'token refresh failed · run claude to log in',e_network:'network error, retrying',e_http:'usage API HTTP {0}',
@@ -221,7 +238,7 @@ let LANG='zh',S=null,SETDATA=null,view='main';
 let pinned=false,open=false,timer=null,openTimer=null,lastH='',mode='popup',hover=false,dragging=false,downAt=null;
 function t(k,...a){let s=(I18N[LANG]||I18N.zh)[k];if(s==null)s=I18N.zh[k];if(s==null)return k;return typeof s==='string'?s.replace(/\{(\d)\}/g,(_,i)=>a[i]):s}
 function setLang(l){LANG=l==='auto'?((navigator.language||'').toLowerCase().startsWith('zh')?'zh':'en'):l;document.documentElement.lang=LANG==='zh'?'zh-CN':'en';
-  document.querySelectorAll('[data-t]').forEach(e=>e.textContent=t(e.dataset.t));$('plT').title=t('tip_today');setMode(mode,false);updPin();updSetBtn();
+  document.querySelectorAll('[data-t]').forEach(e=>e.textContent=t(e.dataset.t));$('plT').dataset.tip=t('tip_today');setMode(mode,false);updPin();updSetBtn();
   if(SETDATA)renderSet();if(S)render(S)}
 const fmt=n=>{n=+n||0;if(n>=1e9)return(n/1e9).toFixed(2)+'B';if(n>=1e6)return(n/1e6).toFixed(n>=1e8?0:n>=1e7?1:2)+'M';if(n>=1e3)return(n/1e3).toFixed(n>=1e5?0:1)+'K';return String(Math.round(n))};
 const p2=n=>String(n).padStart(2,'0');
@@ -242,16 +259,16 @@ function quota(p,key,st){
     $(p+'M1').textContent=d&&d.error?errText(d.error,key):(d&&key==='codex'&&(d.ok===false||d.account)?t('no_data'):t('loading'))}
   const M2=$(p+'M2'),qt=d&&d.quota_today;
   if(qt){const pc=v=>String(+(+v).toFixed(1)),q=(d.weekly||!d.five_hour)?t('q_week',pc(qt.weekly)):t('q_five',pc(qt.five_hour));
-    M2.textContent=d.today>0?t('today_short',fmt(d.today))+' · '+q:t('today_q',q);M2.title=t('tip_quota')}
-  else{M2.textContent=d?t('today_total',fmt(d.today),fmt(d.total)):'';M2.title=''}
+    M2.textContent=d.today>0?t('today_short',fmt(d.today))+' · '+q:t('today_q',q);M2.dataset.tip=t('tip_quota')}
+  else{M2.textContent=d?t('today_total',fmt(d.today),fmt(d.total)):'';M2.dataset.tip=''}
   return {w,wk,wkOnly,lv,txt:w?Math.round(w.used)+'%':'—'};
 }
 // Codex 多账号：标题旁显示当前号，下面列出其他号；返回额度最充足的其他号（用来提示切号）
 function accounts(st){
-  const d=st.codex||{},list=d.accounts||[],multi=list.length>1,box=$('xO');
+  const d=st.codex||{},list=(d.accounts||[]).filter(e=>!e.anon),multi=list.length>1,box=$('xO');  // 认不出是谁的日志记录：不显示，也不能切过去
   const slots=SW&&SW.enabled?SW.slots:[],slotOf=e=>slots.find(s=>s.id===e.id),curSlot=slots.find(s=>s.current),curName=curSlot?curSlot.label:(multi&&d.account);
-  $('xA').textContent=curName?'· '+curName:'';$('xA').title=multi&&list[0]&&list[0].plan?list[0].plan:'';
-  $('pX').title=curName?'Codex · '+curName:'';
+  $('xA').textContent=curName?'· '+curName:'';$('xA').dataset.tip=multi&&list[0]&&list[0].plan?list[0].plan:'';
+  $('pX').dataset.tip=curName?'Codex · '+curName:'';
   const others=list.filter(e=>!e.current);let best=null,n=0;
   const rows=multi?others.map(e=>{
     let w=e.five_hour,wk=e.weekly;const wkOnly=!w&&!!wk;if(wkOnly){w=wk;wk=null}
@@ -261,11 +278,11 @@ function accounts(st){
     if(sl)return '';  // 保存过的身份显示在下面的切换列表里
     const tip=[e.plan,e.src==='api'&&e.live&&!e.error?t('acc_live'):(e.updated?t('acc_log',ago(e.updated)):''),e.error==='token_expired'?t('acc_expired'):''].filter(Boolean).join(' · ');
     const meta=w?(wkOnly?t('week_only')+' · ':'')+(w.reset_passed?t('window_reset'):t('reset_in',until(w.resets_at)))+(wk?' · '+t('weekly',Math.round(wk.used)):''):t('no_data');
-    return '<div class="oa" title="'+esc(tip)+'"><span class="dot '+(w?(level(w,st)||'ok'):'')+'"></span><span class="ol">'+esc(name)+'</span><b>'+(w?Math.round(w.used)+'%':'—')+'</b><span class="om">'+meta+'</span></div>'}).join(''):'';
-  box.classList.toggle('hide',!rows);box.innerHTML=rows;
+    return '<div class="oa" data-tip="'+esc(tip)+'"><span class="dot '+(w?(level(w,st)||'ok'):'')+'"></span><span class="ol">'+esc(name)+'</span><b>'+(w?Math.round(w.used)+'%':'—')+'</b><span class="om">'+meta+'</span></div>'}).join(''):'';
+  box.classList.toggle('hide',!rows);if(box.dataset.h!==rows){box.dataset.h=rows;box.innerHTML=rows}
   return best}
 // Codex 手动切号：列出保存的身份，切换前要关 Codex 的先确认。状态从 switch_state 取，不进 /status.json。
-let SW=null,swAsk=null,swBusy=false,swErr='';
+let SW=null,swAsk=null,swBusy=false,swErr='',swOpen=null;
 async function pullSw(){const r=await api('switch_state');if(r){SW=r;if(S)render(S)}}
 function switchBox(st){
   const box=$('xW'),on=!!(SW&&SW.enabled&&(st.enabled||{}).codex);box.classList.toggle('hide',!on);
@@ -274,11 +291,12 @@ function switchBox(st){
   const lv=x=>!x?'':x.used>=st.danger?'bad':x.used>=st.warn?'warn':'';
   const cell=x=>'<span class="sn '+lv(x)+'">'+(x?Math.round(x.used)+'%':'—')+'</span>';
   const head=SW.slots.length?'<div class="sg hd"><span></span><span>'+t('sw_used')+'</span><span class="sn">5h</span><span class="sn">'+t('sw_week')+'</span><span></span></div>':'';
-  const rows=SW.slots.map(s=>{const e=acc.find(x=>x.id===s.id)||{},h=e.five_hour,wk=e.weekly,ws=[lv(h),lv(wk)];
-    const tip=[s.email,s.plan,h?'5h '+(h.reset_passed?t('window_reset'):t('reset_in',until(h.resets_at))):'',wk?t('sw_week')+' '+(wk.reset_passed?t('window_reset'):t('reset_in',until(wk.resets_at))):'',e.error==='token_expired'?t('acc_expired'):''].filter(Boolean).join(' · ');
+  const bar=(n,x)=>x?'<div class="sb"><span>'+n+'</span><span class="st"><i class="'+lv(x)+'" style="width:'+x.used+'%"></i>'+(x.pace!=null?'<s style="left:calc('+x.pace+'% - .5px)"></s>':'')+'</span><span>'+(x.reset_passed?t('window_reset'):until(x.resets_at))+'</span></div>':'';
+  const rows=SW.slots.map(s=>{const e=acc.find(x=>x.id===s.id)||{},h=e.five_hour,wk=e.weekly,ws=[lv(h),lv(wk)],op=swOpen===s.id,who=[s.email,s.plan].filter(Boolean);
     const dot=ws.includes('bad')?'bad':ws.includes('warn')?'warn':(h||wk)?'ok':'';
-    return '<div class="sg" title="'+esc(tip)+'"><span class="dot '+dot+'"></span><span class="sl">'+esc(s.label)+'</span>'+cell(h)+cell(wk)+'<span class="sa">'+
-      (s.current?t('sw_cur'):'<button data-a="go" data-id="'+esc(s.id)+'">'+t('sw_go')+'</button>')+'</span></div>'}).join('');
+    const det=op?'<div class="sd">'+(who.length?'<div class="si"><b>'+esc(who[0])+'</b>'+(who[1]?'<em> · '+esc(who[1])+'</em>':'')+'</div>':'')+bar('5h',h)+bar(t('sw_wk'),wk)+(e.error==='token_expired'?'<div class="si">'+t('acc_expired')+'</div>':'')+'</div>':'';
+    return '<div class="sg'+(op?' op':'')+'" data-id="'+esc(s.id)+'"><span class="dot '+dot+'"></span><span class="sl">'+esc(s.label)+'</span>'+cell(h)+cell(wk)+'<span class="sa">'+
+      (s.current?t('sw_cur'):'<button data-a="go" data-id="'+esc(s.id)+'">'+t('sw_go')+'</button>')+'</span></div>'+det}).join('');
   const msg=swBusy?t('sw_busy'):swAsk?t('sw_confirm'):swErr?t('sw_e_'+swErr):SW.auth_unknown?t('sw_auth'):SW.no_login?t('sw_nologin'):SW.unsaved?t('sw_unsaved'):SW.cockpit?t('sw_e_cockpit'):'';
   const btns=swBusy?'':swAsk?'<button data-a="yes">'+t('sw_ok')+'</button><button data-a="no">'+t('sw_no')+'</button>':SW.unsaved?'<button data-a="save">'+t('sw_save')+'</button>':'';
   const foot=msg||btns?'<div class="swm'+(swErr&&!swBusy&&!swAsk?' err':'')+'"><span>'+esc(msg)+'</span><div>'+btns+'</div></div>':'';  // 没有提示就不占位
@@ -291,7 +309,9 @@ function swAdd(){if(!SW||!SW.enabled)return;swErr='';
 async function swRun(name,...a){swBusy=true;swErr='';swAsk=null;if(S)render(S);
   const r=await api(name,...a);swBusy=false;if(!r||!r.ok)swErr=(r&&r.error)||'failed';
   await pullSw();if(S)render(S);setTimeout(pull,500)}
-$('xW').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||swBusy)return;const a=b.dataset.a,id=b.dataset.id;
+$('xW').addEventListener('click',e=>{const b=e.target.closest('button');
+  if(!b){const r=e.target.closest('.sg[data-id]');if(r){swOpen=swOpen===r.dataset.id?null:r.dataset.id;if(S)render(S)}return}  // 点账号行：展开 / 收起详情，同一时间只开一行
+  if(swBusy)return;const a=b.dataset.a,id=b.dataset.id;
   if(a==='save')swRun('codex_save');
   else if(a==='no'){swAsk=null;swErr='';if(S)render(S)}
   else if(a==='yes'){const k=swAsk;k.kind==='add'?swRun('codex_add',true):swRun('codex_switch',k.id,true)}
@@ -359,7 +379,7 @@ function lmCtl(C){
   else txt=t('lm_unloaded');
   const err=C.error&&s!=='loading'&&s!=='unloading';
   if(err){const k='le_'+C.error;txt=t('lm_err',(I18N[LANG]||I18N.zh)[k]?t(k):C.error)}
-  box.classList.toggle('err',!!err);$('lCs').textContent=txt;$('lCs').title=txt;
+  box.classList.toggle('err',!!err);const cs=$('lCs');cs.textContent=txt;cs.dataset.tip=cs.scrollWidth>cs.clientWidth?txt:'';
   b.disabled=s==='loading'||s==='unloading';
   b.textContent=(s==='loaded'||s==='other'||s==='unloading')?t('lm_unload'):t('lm_load');
 }
@@ -409,7 +429,28 @@ document.querySelectorAll('#langSeg button').forEach(b=>b.onclick=()=>{saveSet({
 $('dataDir').onclick=()=>api('open_data_dir');
 function fit(){const r=$('app').getBoundingClientRect();const k=Math.ceil(r.width)+'x'+Math.ceil(r.height);if(k!==lastH&&window.pywebview&&pywebview.api){lastH=k;pywebview.api.fit(Math.ceil(r.width),Math.ceil(r.height))}}
 async function setOpen(v){if(open===v)return;open=v;if(v){pullSw();const i=await api('init');if(i)document.body.classList.toggle('up',!!i.up)}
-  else if(view==='set')showView('main');document.body.classList.toggle('open',v);requestAnimationFrame(fit)}
+  else{hideTip();if(view==='set')showView('main');if(swOpen){swOpen=null;if(S)render(S)}}document.body.classList.toggle('open',v);if(tipEl&&$('tip').classList.contains('on'))placeTip();requestAnimationFrame(fit)}
+// 提示浮窗（代替系统 title 黑框）：内容写在 data-tip 里。只画在现有窗口内，不改窗口大小（每次改大小 WebView 都会闪一帧）
+let tipEl=null,tipT=null,tipOff=false;
+function placeTip(){const tip=$('tip'),app=$('app').getBoundingClientRect(),a=(tipEl.closest('#pill')||tipEl).getBoundingClientRect(),x=tipEl.getBoundingClientRect().left,W=app.width,H=app.height;
+  tip.style.maxWidth=(W-8)+'px';tip.style.left='0';tip.style.top='0';const w=tip.offsetWidth,h=tip.offsetHeight;
+  const above=a.top-app.top-h-4,below=a.bottom-app.top+4,up=document.body.classList.contains('up');
+  let y=up?above:below;
+  if(y<0||y+h>H){const other=up?below:above;y=other>=0&&other+h<=H?other:Math.max(0,H-h)}
+  tip.style.left=Math.max(4,Math.min(x-app.left,W-w-4))+'px';tip.style.top=y+'px'}
+function showTip(){const el=tipEl;if(!el||dragging||!el.isConnected)return;
+  if(!open||(el.closest('#pill')&&el.id!=='tgw')){hideTip();return}  // 只有胶囊时窗口放不下；卡片展开后胶囊上的详情卡片里都有
+  const s=el.dataset.tip||'',L=s.split('\n'),tip=$('tip');if(!s)return;
+  tip.className=L.length===1&&s.length>40?'on m':'on';
+  tip.innerHTML=esc(L[0])+L.slice(1).map(x=>'<span>'+esc(x)+'</span>').join('');placeTip()}
+function hideTip(){clearTimeout(tipT);tipEl=null;tipOff=false;$('tip').className=''}
+// 用 mousemove 而不是 mouseover：窗口变大时 WebView 可能发 mouseleave，之后停在同一元素上不会再有 mouseover
+document.addEventListener('mousemove',e=>{const el=e.target.closest&&e.target.closest('[data-tip]');
+  if(el&&el.dataset.tip){if(el!==tipEl){clearTimeout(tipT);tipOff=false;tipEl=el;tipT=setTimeout(showTip,$('tip').classList.contains('on')?0:300)}
+    else if(tipOff){clearTimeout(tipT);tipOff=false}}
+  else if(tipEl&&!tipOff){clearTimeout(tipT);tipOff=true;tipT=setTimeout(hideTip,120)}});
+document.addEventListener('mouseleave',hideTip);
+window.addEventListener('mousedown',hideTip,true);
 function updPin(){$('bPin').textContent=t(pinned?'unpin':'pin');$('bPin').classList.toggle('on',pinned)}
 function scheduleOpen(){clearTimeout(openTimer);if(mode==='popup'&&!dragging&&!open)openTimer=setTimeout(()=>{if(hover&&!dragging)setOpen(true)},280)}
 document.body.addEventListener('mouseenter',()=>{hover=true;clearTimeout(timer);scheduleOpen()});
@@ -418,7 +459,7 @@ $('pill').addEventListener('mousedown',e=>{if(e.button!==0)return;dragging=true;
 window.addEventListener('mouseup',e=>{if(!dragging)return;dragging=false;
   if(downAt&&Math.hypot(e.screenX-downAt[0],e.screenY-downAt[1])>3)api('snap').then(()=>{lastH='';fit()});
   downAt=null;if(hover)scheduleOpen()});
-function setMode(m,save){mode=m;$('tg').classList.toggle('on',m==='popup');$('tgw').title=t(m==='popup'?'tip_popup':'tip_pill');if(save)api('set_mode',m)}
+function setMode(m,save){mode=m;$('tg').classList.toggle('on',m==='popup');$('tgw').dataset.tip=t(m==='popup'?'tip_popup':'tip_pill');if(save)api('set_mode',m)}
 $('tgw').addEventListener('mousedown',e=>e.stopPropagation());
 $('tgw').addEventListener('click',e=>{e.stopPropagation();
   if(mode==='popup'){setMode('pill',true);pinned=false;updPin();clearTimeout(openTimer);setOpen(false)}else{setMode('popup',true);setOpen(true)}});
