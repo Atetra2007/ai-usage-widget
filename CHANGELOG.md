@@ -5,6 +5,10 @@ Each section below becomes the notes of the matching GitHub release.
 
 ## 未发布 · Unreleased
 
+**新功能**
+
+- 新增「亚克力」样式（设置 → 样式，原来的烟灰、白雾、悬浮都还在）：Win11 Fluent 风格，像右下角的快速设置面板。底是模糊过的桌面壁纸，跟随系统深浅色和强调色；每项带图标，进度条、开关、按钮和提醒都换成 Fluent 的样子，底部一条工具栏。透明窗口看不到后面的窗口，所以和 Win11 的 Mica 一样只透出壁纸。
+
 **修复**
 
 - 彻底修复小组件变成不透明的问题。真正的原因是：深色主题下，pywebview 每收到一次系统的偏好设置变更通知，就把窗口的系统背景改回 Mica，而不在前台的窗口 Mica 是实心的 `#202020`，所以开机后或用着用着都可能突然变成不透明。现在窗口不再使用系统背景；万一被其他程序改掉，也会在 2 秒内自动恢复。
@@ -13,6 +17,7 @@ Each section below becomes the notes of the matching GitHub release.
 
 **English**
 
+- New "Acrylic" style (Settings → Style; Smoke, Frost and Clear are still there): Windows 11 Fluent style, like the Quick Settings flyout. The background is a blurred copy of your desktop wallpaper and follows the system light/dark theme and accent color; each item has an icon, the bars, toggles, buttons and alerts use Fluent styling, and there is a toolbar along the bottom. A transparent window can't see the windows behind it, so like Windows 11's Mica it only shows the wallpaper through.
 - Fixed the widget turning opaque for good. The real cause: on the dark theme, pywebview switched the window back to the Mica backdrop on every system preference change, and Mica is solid `#202020` on a window that isn't in the foreground, so it could turn opaque after a reboot or at any time later. The window no longer uses a system backdrop, and recovers within 2 seconds if something else changes it.
 - Fixed the widget sometimes vanishing while still running: the web view inside the window could get pushed outside it, leaving a fully transparent window. It is now moved back within a few seconds and noted in `debug.log`.
 - Fixed the "nvidia-smi.exe - Application Error (0xc0000142)" dialog during shutdown: while Windows waited for other apps to close, the widget kept reading the GPU every 2 seconds, and programs started at that point fail to launch. Collection now pauses on the shutdown / sign-out notice (and resumes if shutdown is cancelled), and the widget no longer restarts itself during shutdown.

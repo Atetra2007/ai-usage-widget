@@ -13,7 +13,7 @@ from providers import local as P_local
 from providers.common import NO_WINDOW
 
 SOURCES = ("claude", "codex", "local", "gpu")
-STYLES = ("smoke", "frost", "clear")
+STYLES = ("smoke", "frost", "clear", "acrylic")
 
 DEFAULTS = {
     "version": 1,

@@ -246,6 +246,17 @@ def system_dark():
         return False
 
 
+def accent_colors():
+    """系统强调色 [深色主题用, 浅色主题用]，读不到时为 None。"""
+    if not IS_WIN:
+        return None
+    try:
+        import wallpaper
+        return wallpaper.accent()
+    except Exception:
+        return None
+
+
 def uptime():
     """开机多少秒。"""
     if not IS_WIN:
@@ -417,6 +428,7 @@ class Api:
         self._show_again = None
         self._pf_handler = None
         self._size = (0, 0)
+        self._bd_err = None
 
     # ---- 数据
     def state(self):
@@ -424,7 +436,8 @@ class Api:
 
     def init(self):
         return {"style": SETTINGS.get("style"), "mode": SETTINGS.get("mode"), "lang": SETTINGS.get("lang"),
-                "up": self._anchor()[1], "first_run": SETTINGS.first_run, "version": VERSION}
+                "up": self._anchor()[1], "first_run": SETTINGS.first_run, "version": VERSION,
+                "dark": system_dark(), "accent": accent_colors()}
 
     def get_settings(self):
         return {"settings": SETTINGS.public(), "detect": ENGINE.detect, "autostart": S.autostart_enabled(),
@@ -469,6 +482,32 @@ class Api:
 
     def set_style(self, style):
         SETTINGS.update({"style": style})
+
+    def backdrop(self, ver=None):
+        """亚克力样式的底图（模糊壁纸和它相对窗口的位置，见 wallpaper.py），外加系统深浅色和强调色。"""
+        out = {"dark": system_dark(), "ver": None, "img": None, "rect": None, "accent": None}
+        if not IS_WIN:
+            return out
+        try:
+            import wallpaper
+            out.update(wallpaper.backdrop(self._hwnd, ver))
+            self._bd_err = None
+        except Exception as e:
+            if repr(e) != self._bd_err:  # 网页每几秒问一次，同样的错只记一回
+                self._bd_err = repr(e)
+                log_error("backdrop")
+        return out
+
+    def _bd_rect(self):
+        """亚克力样式下窗口刚挪过 / 改过大小：把壁纸的新位置一起带回去，网页不用再问一次，展开时底图不会跳。"""
+        if not (IS_WIN and self._hwnd) or SETTINGS.get("style") != "acrylic":
+            return None
+        try:
+            import wallpaper
+            r = wallpaper.rect(self._hwnd)
+            return {"rect": r} if r else None
+        except Exception:
+            return None
 
     # ---- 窗口
     def _rects(self):
@@ -522,7 +561,7 @@ class Api:
                 SWP_NOZORDER, SWP_NOACTIVATE, SWP_NOOWNERZORDER = 0x0004, 0x0010, 0x0200
                 ctypes.windll.user32.SetWindowPos(self._hwnd, 0, x, y, pw, ph,
                                                   SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER)
-                return
+                return self._bd_rect()
             from webview.window import FixPoint
             right, up = self._anchor()
             fp = (FixPoint.EAST if right else FixPoint.WEST) | (FixPoint.SOUTH if up else FixPoint.NORTH)
@@ -571,13 +610,14 @@ class Api:
             x = max(W.l, min(x, W.r - w))  # 不允许拖出屏幕
             y = max(W.t, min(y, W.b - h))
             if (round(x), round(y)) == (x0, y0):
-                return
+                return self._bd_rect()
             steps = 7
             for i in range(1, steps + 1):  # 缓动动画
                 k = 1 - (1 - i / steps) ** 3
                 user32.SetWindowPos(hwnd, 0, int(round(x0 + (x - x0) * k)), int(round(y0 + (y - y0) * k)),
                                     0, 0, 0x0001 | 0x0004 | 0x0010)
                 time.sleep(0.014)
+            return self._bd_rect()
         except Exception:
             log_error("snap")
 

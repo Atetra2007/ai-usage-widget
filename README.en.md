@@ -19,7 +19,7 @@ A tiny transparent pill on your Windows desktop that shows your **Claude** and *
 - **Local model**: live speed while generating (zero when idle), a 90-second speed chart, MTP acceptance, VRAM, tokens today and in total.
 - **Auto-detect + choose what to show**: on first launch it finds the tools you have; only checked items appear. With a single item the pill shows extra detail.
 - **Smart alerts**: when a limit is almost out, it suggests your local model or the other service if it has room.
-- **Three transparent styles**: Smoke, Frost, Clear (text only).
+- **Four styles**: Smoke, Frost, Clear (text only), and a Windows 11 Fluent-style Acrylic (a blurred copy of your desktop wallpaper as the background, following the system light/dark theme and accent color).
 - **Edge snapping**: release a drag near an edge, corner or the middle of the top/bottom edge and it snaps there.
 - **Two modes** via the small dot on the pill: filled = expand on hover, hollow = pill only (easy dragging).
 - Hides over fullscreen apps, stays out of the taskbar, optional start with Windows, English and Chinese UI.
