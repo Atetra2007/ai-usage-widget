@@ -270,11 +270,17 @@ def fetch_workspace_name(ident, timeout=10):
     return parse_workspace_name(_get_json(CODEX_ACCOUNTS_URL, ident, timeout), ident.get("account_id"))
 
 
+def _live(x):
+    """窗口真的开始计时了才算数。用量 0% 时接口报的重置时间是“现在 + 窗口长度”，每次查都在往后挪，
+    几个闲着的号会报出几乎一样的时间，拿来当指纹会把不同的号认成同一个。"""
+    return bool(x.get("resets_at")) and (x.get("used") or 0) > 0
+
+
 def _fp(w):
     """指纹 = 最长那个窗口的 (长度, 重置时间)。"""
     best = None
     for x in w.values():
-        if x.get("resets_at") and (best is None or x["mins"] > best[0]):
+        if _live(x) and (best is None or x["mins"] > best[0]):
             best = (x["mins"], x["resets_at"])
     return best
 
@@ -338,18 +344,18 @@ class Accounts:
                 return key
         return None
 
-    def owner_by_fp(self, w):
+    def owner_by_fp(self, w, prefer=None):
         fp = _fp(w)
         if not fp:
             return None
         hit = [k for k, a in self.accs.items() if any(_same(f, fp) for f in a["fps"])]
-        hit.sort(key=lambda k: bool(self.accs[k].get("anon")))
+        hit.sort(key=lambda k: (bool(self.accs[k].get("anon")), k != prefer))
         return hit[0] if hit else None
 
     def conflicts(self, key, w):
         fps = self.accs[key]["fps"]
         for x in w.values():
-            if x.get("resets_at") and any(_overlap((x["mins"], x["resets_at"]), f) for f in fps):
+            if _live(x) and any(_overlap((x["mins"], x["resets_at"]), f) for f in fps):
                 return True
         return False
 
@@ -369,9 +375,12 @@ class Accounts:
         if plan and not a.get("plan"):
             a["plan"] = plan
         a["seen"] = max(a.get("seen") or 0, ts)
-        new = [(x["mins"], x["resets_at"]) for x in w.values() if x.get("resets_at")]
+        new = [(x["mins"], x["resets_at"]) for x in w.values() if _live(x)]
         if src == "api":  # 接口是准的：跟它冲突的旧指纹是之前归错的，删掉
-            keep = [f for f in a["fps"] if not any(_overlap(tuple(f), n) for n in new)]
+            idle = {x["mins"] for x in w.values() if not _live(x)}  # 这个长度的窗口还没开始，没过期的同长度指纹都是错的
+            t = now()
+            keep = [f for f in a["fps"] if not any(_overlap(tuple(f), n) for n in new)
+                    and not (f[0] in idle and f[1] > t)]
             if len(keep) != len(a["fps"]):
                 a["fps"] = keep
                 self.dirty = True
@@ -582,7 +591,7 @@ class CodexCollector:
         start = s[3] if len(s) > 3 else None
         c1 = st.current_at(ts)                         # 快照那一刻登录的号
         c2 = st.current_at(start) if start else c1     # 会话开始时登录的号
-        k = st.owner_by_fp(w)
+        k = st.owner_by_fp(w, c1)
         if k and st.accs[k].get("anon") and c1 == c2 and c1 is not None and not st.conflicts(c1, w):
             k = c1  # 之前记成“其他账号”的，现在知道是谁了（update 时会合并）
         if k:
