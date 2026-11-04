@@ -929,6 +929,15 @@ class Api:
     def codex_add(self, close=False):
         return self._switch_call(ENGINE.switch.begin_login, bool(close))
 
+    def codex_delete(self, slot):
+        r = self._switch_call(ENGINE.switch.delete, str(slot))
+        if r["ok"]:
+            try:
+                ENGINE.codex.forget(str(slot))
+            except Exception:
+                log_error("codex forget")
+        return r
+
     def quit(self):
         ENGINE.stop.set()
         if self._tray:

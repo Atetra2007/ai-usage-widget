@@ -67,15 +67,30 @@ body.open.up .pill{border-bottom:0;border-top:1px solid var(--line)}
 .oa .ol{overflow:hidden;text-overflow:ellipsis;max-width:96px}
 .oa b{font-weight:600;color:var(--ink)}
 .oa .om{margin-left:auto;color:var(--ink3);overflow:hidden;text-overflow:ellipsis}
-.sg{display:grid;grid-template-columns:6px minmax(0,1fr) 34px 34px 42px;column-gap:6px;align-items:center;font-size:11px;color:var(--ink2);padding:3px 0 1px}
-.sg.hd{color:var(--ink3);padding:1px 0 0}
+.sg{display:grid;grid-template-columns:6px minmax(0,1fr) 34px 34px 40px;column-gap:6px;align-items:center;font-size:11px;color:var(--ink2);height:22px}
+.sg.hd{color:var(--ink3);height:18px}
 .sg .sl{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sg .sn{text-align:right;font-weight:600;color:var(--ink)}
 .sg.hd .sn{font-weight:400;color:var(--ink3)}
 .sg .sn.warn{color:var(--warn)}.sg .sn.bad{color:var(--bad)}
-.sg .sa{text-align:right;color:var(--ink3)}
-.sg .sa button{color:var(--ink);background:var(--hover);padding:1px 6px}
-.sg[data-id]{cursor:pointer;margin:0 -6px;padding:3px 6px 1px;border-radius:6px}
+.sg .sa,.sr .sa{display:flex;justify-content:flex-end;gap:4px;flex:none}
+.sg .sa>*,.sr .sa>*{min-width:34px;height:17px;line-height:15px;padding:0 4px;font-size:10px;text-align:center;border-radius:5px;border:1px solid transparent}
+.sg .sa>span,.sr .sa>span{color:var(--ink3)}
+.sg .sa button,.sr .sa button{color:var(--ink2);border-color:var(--line);background:transparent;transition:background .12s,color .12s,border-color .12s}
+.sg .sa button:hover,.sr .sa button:hover{color:var(--ink);background:var(--hover);border-color:transparent}
+.sr .sa button.del{color:var(--bad)}
+.fold{cursor:pointer}
+.fold .fv{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--ink3)}
+.fold .fv::after{content:"";width:4px;height:4px;border:solid currentColor;border-width:0 1.3px 1.3px 0;transform:rotate(-45deg);transition:transform .15s}
+.fold.on .fv::after{transform:rotate(45deg) translate(-1px,-1px)}
+.fold:hover .fv{color:var(--ink2)}
+.sls{margin:0 0 4px}
+.sr{display:flex;align-items:center;justify-content:space-between;gap:8px;height:24px;font-size:11px;color:var(--ink2);margin:0 -6px;padding:0 6px;border-radius:6px}
+.sr .sl{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sr em{font-style:normal;color:var(--ink3)}
+.sr.ask{background:var(--hover)}
+.note.err{color:var(--bad)}
+.sg[data-id]{cursor:pointer;margin:0 -6px;padding:0 6px;border-radius:6px}
 .sg[data-id]:hover,.sg.op{background:var(--hover)}
 .sd{position:relative;margin:3px 0 5px 2px;padding-left:9px;font-size:10px;line-height:1.3;color:var(--ink2)}
 .sd::before{content:"";position:absolute;left:0;top:1px;bottom:1px;width:1.5px;border-radius:1px;background:var(--ink3);opacity:.45}
@@ -106,7 +121,7 @@ svg.sp{display:block;width:100%;height:26px;margin:7px 0 4px;overflow:visible}
 body.open:hover .tools{opacity:1}
 body.setting .tools{display:none}
 .seg{display:flex;gap:2px}
-button{border:0;background:none;color:var(--ink3);font:11px inherit;padding:2px 7px;border-radius:6px;cursor:pointer;white-space:nowrap;text-shadow:var(--shadow)}
+button{border:0;background:none;color:var(--ink3);font:inherit;font-size:11px;padding:2px 7px;border-radius:6px;cursor:pointer;white-space:nowrap;text-shadow:var(--shadow)}
 button:hover{background:var(--hover);color:var(--ink)}
 button.on{color:var(--ink);background:var(--hover)}
 a{color:var(--ink2);text-decoration:underline;text-underline-offset:2px;cursor:pointer}
@@ -166,9 +181,9 @@ body.s-acrylic .tr,body.s-acrylic .tr i{height:4px;border-radius:2px}
 body.s-acrylic .tr{margin:8px 0 6px}
 body.s-acrylic .tr s{top:-2.5px}
 body.s-acrylic .sg[data-id]{border-radius:4px}
-body.s-acrylic .sg .sa button,body.s-acrylic .swm button,body.s-acrylic .ctl button,body.s-acrylic .opt button.pri{color:var(--ink);background:var(--ctl);
+body.s-acrylic .swm button,body.s-acrylic .ctl button,body.s-acrylic .opt button.pri{color:var(--ink);background:var(--ctl);
   box-shadow:inset 0 -1px 0 var(--ctleb),inset 0 0 0 1px var(--ctle)}
-body.s-acrylic .sg .sa button:hover,body.s-acrylic .swm button:hover,body.s-acrylic .ctl button:hover,body.s-acrylic .opt button.pri:hover{background:var(--ctlh)}
+body.s-acrylic .swm button:hover,body.s-acrylic .ctl button:hover,body.s-acrylic .opt button.pri:hover{background:var(--ctlh)}
 body.s-acrylic .foot button.pri{color:var(--onacc);background:var(--accent)}
 body.s-acrylic .foot button.pri:hover{opacity:.9}
 body.s-acrylic .alert{position:relative;margin:10px 0 2px;padding:7px 10px 7px 32px;border:1px solid rgba(0,0,0,.1);border-radius:4px;background:var(--warnbg);color:var(--ink)}
@@ -304,6 +319,8 @@ body.m-tb #strip:hover,body.m-tb.open #strip{background:var(--hover)}
       <div class="opt"><span data-t="opt_refresh"></span><span class="sw" id="oRefresh"></span></div>
       <div class="opt"><span data-t="opt_codex_live"></span><span class="sw" id="oCodex"></span></div>
       <div class="opt"><span data-t="opt_codex_switch"></span><span class="sw" id="oSwitch"></span></div>
+      <div class="opt fold hide" id="swSetHead"><span data-t="sw_saved"></span><span class="fv" id="swSetN"></span></div>
+      <div class="sls hide" id="swSetList"></div>
       <div class="opt hide" id="swAddRow"><span data-t="sw_add_hint"></span><button class="pri" id="bSwAdd" data-t="sw_add"></button></div>
       <div class="opt"><span data-t="opt_autostart"></span><span class="sw" id="oAuto"></span></div>
       <div class="opt"><span data-t="opt_fullscreen"></span><span class="sw" id="oFull"></span></div>
@@ -332,11 +349,11 @@ zh:{setup_hint:'点这里设置',empty:'还没有选择要显示的内容。',op
  d_local_ok:'已检测到：{0}',d_local_missing:'未检测到 Bionic / LM Studio 日志',d_gpu_ok:'已检测到 NVIDIA 显卡',d_gpu_missing:'未检测到 nvidia-smi（仅支持 N 卡）',
  how_install:'安装说明',new_badge:'新',data_dir:'数据目录',
  tip_popup:'弹窗模式：悬停展开\n点一下切到胶囊模式',tip_pill:'胶囊模式：只显示胶囊，方便拖动\n点一下切到弹窗模式',tip_today:'本地模型今日 token',
- reset_in:'{0} 后重置',window_reset:'窗口已重置',weekly:'本周 {0}%',week_only:'每周额度',today_total:'今日 {0} · 累计 {1}',today_short:'今日 {0}',today_q:'今日 {0}',q_week:'周额度 +{0}%',q_five:'5h 额度 +{0}%',tip_quota:'网页版、Cowork、手机端的 Claude 不在本机留日志，官方接口也只给百分比，没法得到准确 token 数，所以这里显示今天用掉了多少额度（从小组件开始运行起统计）。本机 Claude Code 的 token 会显示在前面。',loading:'读取中',no_data:'暂无数据',
+ reset_in:'{0} 后重置',window_reset:'窗口已重置',weekly:'本周 {0}%',week_only:'每周额度',today_total:'今日 {0} · 累计 {1}',today_short:'今日 {0}',q_week:'周额度 +{0}%',q_five:'5h 额度 +{0}%',tip_quota:'今天用掉：{0}（从小组件开始运行起统计）\n网页版、Cowork、手机端的 Claude 不在本机留日志，token 只算本机的 Claude Code',loading:'读取中',no_data:'暂无数据',
  acc_other:'其他账号',acc_live:'实时',acc_log:'最后使用 {0}',acc_expired:'登录已过期，显示的是最后一次的额度',
  ex_token_expired:'Codex 登录已过期 · 打开 Codex 用一次',ex_network:'网络错误，稍后重试',ex_http:'额度接口 HTTP {0}',
  a_switch:'{0} 快用完了，{1} 还剩 {2}%，可以切过去',
- opt_codex_switch:'Codex 手动切号',sw_used:'已用',sw_week:'周',sw_wk:'周',sw_cur:'当前',sw_go:'切换',sw_save:'保存',sw_add:'添加身份',sw_add_hint:'登录另一个账号或空间',sw_busy:'处理中…',sw_ok:'确认',sw_no:'取消',
+ opt_codex_switch:'Codex 手动切号',sw_used:'已用',sw_week:'周',sw_wk:'周',sw_cur:'当前',sw_go:'切换',sw_save:'保存',sw_add:'添加身份',sw_add_hint:'登录另一个账号或空间',sw_busy:'处理中…',sw_ok:'确认',sw_no:'取消',sw_saved:'已保存的账号',sw_del:'删除',sw_del_ask:'删除 {0}？',sw_del_tip:'删掉保存的登录信息和额度记录，不影响 Codex 里正在用的号',sw_del_cur:'正在用的号不能删，先切到别的号',sw_e_delete_current:'正在用的号不能删，先切到别的号',
  sw_unsaved:'当前登录还没保存',sw_nologin:'请在 Codex 里登录，选好空间后回到这里保存',sw_auth:'当前不是 ChatGPT 登录，无法切换',sw_confirm:'要关闭 Codex，进行中的任务会中断',
  sw_e_cockpit:'请先退出 Cockpit Tools，它会和切号抢同一份令牌',sw_e_foreign:'还有 Codex 命令行在运行，请先结束它',sw_e_unsaved:'当前登录还没保存，请先保存',sw_e_auth_unknown:'当前不是 ChatGPT 登录，未改动',sw_e_close_failed:'Codex 没能关闭，未切换',sw_e_slot_unreadable:'这个身份读不出来，请重新登录一次',sw_e_no_login:'当前没有登录',sw_e_running:'Codex 正在运行',sw_e_failed:'操作失败，详见 error.log',
  e_not_logged_in:'未登录 Claude Code',e_token_expired:'令牌已过期 · 运行一次 claude 刷新',e_refresh_failed:'令牌刷新失败 · 运行一次 claude 重新登录',e_network:'网络错误，稍后重试',e_http:'额度接口 HTTP {0}',
@@ -361,11 +378,11 @@ en:{setup_hint:'Click to set up',empty:'Nothing selected to show yet.',open_sett
  d_local_ok:'Found: {0}',d_local_missing:'No Bionic / LM Studio logs found',d_gpu_ok:'NVIDIA GPU found',d_gpu_missing:'nvidia-smi not found (NVIDIA only)',
  how_install:'How to install',new_badge:'new',data_dir:'Data folder',
  tip_popup:'Popup mode: expands on hover\nClick for pill mode',tip_pill:'Pill mode: stays compact for easy dragging\nClick for popup mode',tip_today:'Local model tokens today',
- reset_in:'resets in {0}',window_reset:'window reset',weekly:'week {0}%',week_only:'weekly limit',today_total:'today {0} · total {1}',today_short:'today {0}',today_q:'today {0}',q_week:'+{0}% of week',q_five:'+{0}% of 5h',tip_quota:'Claude on the web, in Cowork and on mobile leaves no local logs, and the usage API only reports percentages, so exact token counts are not available. This shows how much of your limit you used today (counted while the widget is running). Local Claude Code tokens are shown in front when present.',loading:'loading',no_data:'no data',
+ reset_in:'resets in {0}',window_reset:'window reset',weekly:'week {0}%',week_only:'weekly limit',today_total:'today {0} · total {1}',today_short:'today {0}',q_week:'+{0}% of week',q_five:'+{0}% of 5h',tip_quota:'Used today: {0} (counted while the widget is running)\nClaude on the web, in Cowork and on mobile leaves no local logs, so tokens only count local Claude Code',loading:'loading',no_data:'no data',
  acc_other:'Other account',acc_live:'live',acc_log:'last used {0}',acc_expired:'login expired, showing the last known usage',
  ex_token_expired:'Codex login expired · open Codex once',ex_network:'network error, retrying',ex_http:'usage API HTTP {0}',
  a_switch:'{0} is almost out — {1} has {2}% left, switch to it',
- opt_codex_switch:'Manual Codex account switching',sw_used:'used',sw_week:'week',sw_wk:'wk',sw_cur:'current',sw_go:'Switch',sw_save:'Save',sw_add:'Add identity',sw_add_hint:'Sign in to another account or workspace',sw_busy:'working…',sw_ok:'Confirm',sw_no:'Cancel',
+ opt_codex_switch:'Manual Codex account switching',sw_used:'used',sw_week:'week',sw_wk:'wk',sw_cur:'current',sw_go:'Switch',sw_save:'Save',sw_add:'Add identity',sw_add_hint:'Sign in to another account or workspace',sw_busy:'working…',sw_ok:'Confirm',sw_no:'Cancel',sw_saved:'Saved accounts',sw_del:'Delete',sw_del_ask:'Delete {0}?',sw_del_tip:'Removes the saved login and its usage record; the account signed in to Codex is not affected',sw_del_cur:'The account in use can’t be deleted. Switch to another one first',sw_e_delete_current:'The account in use can’t be deleted. Switch to another one first',
  sw_unsaved:'Current login is not saved yet',sw_nologin:'Sign in to Codex, pick a workspace, then come back to save',sw_auth:'Not a ChatGPT login, cannot switch',sw_confirm:'This closes Codex and interrupts running tasks',
  sw_e_cockpit:'Quit Cockpit Tools first: it competes for the same tokens',sw_e_foreign:'A Codex CLI is still running, end it first',sw_e_unsaved:'Save the current login first',sw_e_auth_unknown:'Not a ChatGPT login, nothing changed',sw_e_close_failed:'Could not close Codex, nothing switched',sw_e_slot_unreadable:'This identity cannot be read, sign in again',sw_e_no_login:'Not signed in',sw_e_running:'Codex is running',sw_e_failed:'Failed, see error.log',
  e_not_logged_in:'Claude Code not logged in',e_token_expired:'token expired · run claude once',e_refresh_failed:'token refresh failed · run claude to log in',e_network:'network error, retrying',e_http:'usage API HTTP {0}',
@@ -391,6 +408,10 @@ function setLang(l){LANG=l==='auto'?((navigator.language||'').toLowerCase().star
   if(SETDATA)renderSet();if(S)render(S)}
 const fmt=n=>{n=+n||0;if(n>=1e9)return(n/1e9).toFixed(2)+'B';if(n>=1e6)return(n/1e6).toFixed(n>=1e8?0:n>=1e7?1:2)+'M';if(n>=1e3)return(n/1e3).toFixed(n>=1e5?0:1)+'K';return String(Math.round(n))};
 const p2=n=>String(n).padStart(2,'0');
+// 窗口过了重置时间、新数据还没拉到时，按已重置显示（用量归零），免得拼出“窗口已重置 后重置”
+const passed=x=>!!x&&(x.reset_passed||(!!x.resets_at&&x.resets_at<=Date.now()/1000));
+const live=x=>x&&!x.reset_passed&&passed(x)?Object.assign({},x,{used:0,reset_passed:true,pace:null,eta:null,ahead:false}):x;
+const resetTxt=x=>passed(x)?t('window_reset'):t('reset_in',until(x.resets_at));
 function until(ts){const s=ts-Date.now()/1000;if(s<=0)return t('window_reset');const m=Math.round(s/60);if(m<60)return t('m',m);const h=Math.floor(m/60);if(h<24)return h+'h'+p2(m%60)+'m';const d=new Date(ts*1000);return t('wk')[d.getDay()]+' '+p2(d.getHours())+':'+p2(d.getMinutes())}
 const hm=ts=>{const d=new Date(ts*1000);return p2(d.getHours())+':'+p2(d.getMinutes())};
 function errText(e,key){if(!e)return'';const p=key==='codex'?'ex_':'e_';if(e.startsWith('http_'))return t(p+'http',e.slice(5));return t(p+e)}
@@ -398,18 +419,18 @@ const NAMES={claude:'Claude',codex:'Codex'};
 async function api(name,...a){try{if(window.pywebview&&pywebview.api&&pywebview.api[name])return await pywebview.api[name](...a)}catch(e){}return null}
 function level(w,st){if(!w)return'';if(w.used>=st.danger)return'bad';if(w.used>=st.warn||(w.ahead&&w.eta))return'warn';return''}
 function quota(p,key,st){
-  const d=st[key];let w=d&&d.five_hour,wk=d&&d.weekly;
+  const d=st[key];let w=live(d&&d.five_hour),wk=live(d&&d.weekly);
   const wkOnly=!w&&!!wk;if(wkOnly){w=wk;wk=null}  // 只有每周额度的套餐：主进度条显示每周
   const V=$(p+'V'),B=$(p+'B'),P=$(p+'P');let lv='';
   if(w){lv=level(w,st);V.innerHTML=Math.round(w.used)+'<small>%</small>';V.className='big '+lv;B.style.width=w.used+'%';B.className=lv;
     if(w.pace!=null){P.classList.remove('hide');P.style.left='calc('+w.pace+'% - 1px)'}else P.classList.add('hide');
-    $(p+'M1').textContent=(wkOnly?t('week_only')+' · ':'')+(w.reset_passed?t('window_reset'):t('reset_in',until(w.resets_at)))+(wk?' · '+t('weekly',Math.round(wk.used)):'')}
+    $(p+'M1').textContent=(wkOnly?t('week_only')+' · ':'')+resetTxt(w)+(wk?' · '+t('weekly',Math.round(wk.used)):'')}
   else{V.textContent='—';V.className='big';B.style.width='0';P.classList.add('hide');
     $(p+'M1').textContent=d&&d.error?errText(d.error,key):(d&&key==='codex'&&(d.ok===false||d.account)?t('no_data'):t('loading'))}
   const M2=$(p+'M2'),qt=d&&d.quota_today;
-  if(qt){const pc=v=>String(+(+v).toFixed(1)),q=(d.weekly||!d.five_hour)?t('q_week',pc(qt.weekly)):t('q_five',pc(qt.five_hour));
-    M2.textContent=d.today>0?t('today_short',fmt(d.today))+' · '+q:t('today_q',q);M2.dataset.tip=t('tip_quota')}
-  else{M2.textContent=d?t('today_total',fmt(d.today),fmt(d.total)):'';M2.dataset.tip=''}
+  M2.textContent=d?t('today_total',fmt(d.today),fmt(d.total)):'';  // 今天用掉的额度百分比放在悬停提示里
+  if(qt){const pc=v=>String(+(+v).toFixed(1));M2.dataset.tip=t('tip_quota',(d.weekly||!d.five_hour)?t('q_week',pc(qt.weekly)):t('q_five',pc(qt.five_hour)))}
+  else M2.dataset.tip='';
   return {w,wk,wkOnly,lv,txt:w?Math.round(w.used)+'%':'—'};
 }
 // Codex 多账号：标题旁显示当前号，下面列出其他号；返回额度最充足的其他号（用来提示切号）
@@ -420,19 +441,37 @@ function accounts(st){
   $('pX').dataset.tip=curName?'Codex · '+curName:'';
   const others=list.filter(e=>!e.current);let best=null,n=0;
   const rows=multi?others.map(e=>{
-    let w=e.five_hour,wk=e.weekly;const wkOnly=!w&&!!wk;if(wkOnly){w=wk;wk=null}
+    let w=live(e.five_hour),wk=live(e.weekly);const wkOnly=!w&&!!wk;if(wkOnly){w=wk;wk=null}
     const sl=slotOf(e),name=sl?sl.label:(e.label||(t('acc_other')+(others.filter(x=>!x.label).length>1?' '+(++n):'')));
     const used=Math.max(...[e.five_hour,e.weekly].filter(Boolean).map(x=>x.used),0);
     if((e.five_hour||e.weekly)&&used<st.warn&&(!best||100-used>best.left))best={label:name,left:Math.round(100-used)};
     if(sl)return '';  // 保存过的身份显示在下面的切换列表里
     const tip=[e.plan,e.src==='api'&&e.live&&!e.error?t('acc_live'):(e.updated?t('acc_log',ago(e.updated)):''),e.error==='token_expired'?t('acc_expired'):''].filter(Boolean).join(' · ');
-    const meta=w?(wkOnly?t('week_only')+' · ':'')+(w.reset_passed?t('window_reset'):t('reset_in',until(w.resets_at)))+(wk?' · '+t('weekly',Math.round(wk.used)):''):t('no_data');
+    const meta=w?(wkOnly?t('week_only')+' · ':'')+resetTxt(w)+(wk?' · '+t('weekly',Math.round(wk.used)):''):t('no_data');
     return '<div class="oa" data-tip="'+esc(tip)+'"><span class="dot '+(w?(level(w,st)||'ok'):'')+'"></span><span class="ol">'+esc(name)+'</span><b>'+(w?Math.round(w.used)+'%':'—')+'</b><span class="om">'+meta+'</span></div>'}).join(''):'';
   box.classList.toggle('hide',!rows);if(box.dataset.h!==rows){box.dataset.h=rows;box.innerHTML=rows}
   return best}
 // Codex 手动切号：列出保存的身份，切换前要关 Codex 的先确认。状态从 switch_state 取，不进 /status.json。
 let SW=null,swAsk=null,swBusy=false,swErr='',swOpen=null;
-async function pullSw(){const r=await api('switch_state');if(r){SW=r;if(S)render(S)}}
+async function pullSw(){const r=await api('switch_state');if(r){SW=r;if(S)render(S);if(view==='set')renderSwSet()}}
+// 设置里的「已保存的账号」：默认收起，点开后可以删掉不再用的号（正在用的不能删）
+let swSetOpen=false,swDel=null,swSetErr='';
+function renderSwSet(){
+  const on=!!(SETDATA&&SETDATA.settings.codex_switch&&SW&&SW.enabled),slots=on?SW.slots:[],head=$('swSetHead'),list=$('swSetList'),show=swSetOpen&&slots.length>0;
+  head.classList.toggle('hide',!slots.length);head.classList.toggle('on',show);$('swSetN').textContent=slots.length||'';
+  list.classList.toggle('hide',!show);
+  const html=show?slots.map(s=>swDel===s.id
+    ?'<div class="sr ask"><span class="sl">'+esc(t('sw_del_ask',s.label))+'</span><span class="sa"><button class="del" data-a="del" data-id="'+esc(s.id)+'">'+t('sw_del')+'</button><button data-a="cancel">'+t('sw_no')+'</button></span></div>'
+    :'<div class="sr"><span class="sl">'+esc(s.label)+(s.plan?'<em> · '+esc(s.plan)+'</em>':'')+'</span><span class="sa">'+
+      (s.current?'<span data-tip="'+esc(t('sw_del_cur'))+'">'+t('sw_cur')+'</span>':'<button data-a="ask" data-id="'+esc(s.id)+'" data-tip="'+esc(t('sw_del_tip'))+'">'+t('sw_del')+'</button>')+'</span></div>').join('')
+    +(swSetErr?'<p class="note err">'+esc(t('sw_e_'+swSetErr))+'</p>':''):'';
+  if(list.dataset.h!==html){list.dataset.h=html;list.innerHTML=html;requestAnimationFrame(fit)}}
+$('swSetHead').onclick=()=>{swSetOpen=!swSetOpen;swDel=null;swSetErr='';renderSwSet()};
+$('swSetList').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b||swBusy)return;const a=b.dataset.a,id=b.dataset.id;
+  if(a==='ask'){swDel=id;swSetErr='';renderSwSet()}
+  else if(a==='cancel'){swDel=null;renderSwSet()}
+  else if(a==='del'){swDel=null;swBusy=true;const r=await api('codex_delete',id);swBusy=false;swSetErr=r&&r.ok?'':((r&&r.error)||'failed');
+    if(swOpen===id)swOpen=null;await pullSw();renderSwSet();setTimeout(pull,500)}});
 function switchBox(st){
   const box=$('xW'),on=!!(SW&&SW.enabled&&(st.enabled||{}).codex);box.classList.toggle('hide',!on);
   if(!on){if(box.innerHTML)box.innerHTML='';return}
@@ -441,11 +480,11 @@ function switchBox(st){
   const cell=x=>'<span class="sn '+lv(x)+'">'+(x?Math.round(x.used)+'%':'—')+'</span>';
   const head=SW.slots.length?'<div class="sg hd"><span></span><span>'+t('sw_used')+'</span><span class="sn">5h</span><span class="sn">'+t('sw_week')+'</span><span></span></div>':'';
   const bar=(n,x)=>x?'<div class="sb"><span>'+n+'</span><span class="st"><i class="'+lv(x)+'" style="width:'+x.used+'%"></i>'+(x.pace!=null?'<s style="left:calc('+x.pace+'% - .5px)"></s>':'')+'</span><span>'+(x.reset_passed?t('window_reset'):until(x.resets_at))+'</span></div>':'';
-  const rows=SW.slots.map(s=>{const e=acc.find(x=>x.id===s.id)||{},h=e.five_hour,wk=e.weekly,ws=[lv(h),lv(wk)],op=swOpen===s.id,who=[s.email,s.plan].filter(Boolean);
+  const rows=SW.slots.map(s=>{const e=acc.find(x=>x.id===s.id)||{},h=live(e.five_hour),wk=live(e.weekly),ws=[lv(h),lv(wk)],op=swOpen===s.id,who=[s.email,s.plan].filter(Boolean);
     const dot=ws.includes('bad')?'bad':ws.includes('warn')?'warn':(h||wk)?'ok':'';
     const det=op?'<div class="sd">'+(who.length?'<div class="si"><b>'+esc(who[0])+'</b>'+(who[1]?'<em> · '+esc(who[1])+'</em>':'')+'</div>':'')+bar('5h',h)+bar(t('sw_wk'),wk)+(e.error==='token_expired'?'<div class="si">'+t('acc_expired')+'</div>':'')+'</div>':'';
     return '<div class="sg'+(op?' op':'')+'" data-id="'+esc(s.id)+'"><span class="dot '+dot+'"></span><span class="sl">'+esc(s.label)+'</span>'+cell(h)+cell(wk)+'<span class="sa">'+
-      (s.current?t('sw_cur'):'<button data-a="go" data-id="'+esc(s.id)+'">'+t('sw_go')+'</button>')+'</span></div>'+det}).join('');
+      (s.current?'<span>'+t('sw_cur')+'</span>':'<button data-a="go" data-id="'+esc(s.id)+'">'+t('sw_go')+'</button>')+'</span></div>'+det}).join('');
   const msg=swBusy?t('sw_busy'):swAsk?t('sw_confirm'):swErr?t('sw_e_'+swErr):SW.auth_unknown?t('sw_auth'):SW.no_login?t('sw_nologin'):SW.unsaved?t('sw_unsaved'):SW.cockpit?t('sw_e_cockpit'):'';
   const btns=swBusy?'':swAsk?'<button data-a="yes">'+t('sw_ok')+'</button><button data-a="no">'+t('sw_no')+'</button>':SW.unsaved?'<button data-a="save">'+t('sw_save')+'</button>':'';
   const foot=msg||btns?'<div class="swm'+(swErr&&!swBusy&&!swAsk?' err':'')+'"><span>'+esc(msg)+'</span><div>'+btns+'</div></div>':'';  // 没有提示就不占位
@@ -575,7 +614,7 @@ function kbar(it){if(it.ind)return '<span class="kbar ind"><i></i></span>';if(it
 function kval(it,unit){const c=it.off?'off':it.st!=null?'stt':(it.lv==='warn'||it.lv==='bad'?it.lv:'');
   return '<b class="'+c+'">'+esc(it.st!=null?it.st:it.v)+(unit&&it.local&&!it.off&&it.st==null&&it.v!=='—'?'<small>t/s</small>':'')+'</b>'}
 function kextra(it){if(it.local){const L=S.local||{};return '<span>'+esc(t('today_short',fmt(L.today)))+'</span><span>'+esc(prettyModel(L.model))+'</span>'}
-  if(!it.w)return '';return '<span>'+esc(it.w.reset_passed?t('window_reset'):t('reset_in',until(it.w.resets_at)))+'</span>'+(it.wk?'<span>'+esc(t('weekly',Math.round(it.wk.used)))+'</span>':'')}
+  if(!it.w)return '';return '<span>'+escresetTxt(it.w)+'</span>'+(it.wk?'<span>'+esc(t('weekly',Math.round(it.wk.used)))+'</span>':'')}
 function stripHTML(s,items){
   if(!items.length)return '<span class="kp"><span>'+esc(t('setup_hint'))+'</span></span>';
   const dot=it=>'<span class="dot '+(it.lv||'')+'"></span>',sw=it=>it.badge?'<span class="swp">⇄</span>':'',fl=it=>(FLASH[it.k]||0)>Date.now()?' flash':'';
@@ -592,7 +631,7 @@ function stripTipText(items,alt){
   return items.map(it=>{
     if(it.local){const L=S.local||{};return prettyModel(L.model)+'  '+(it.st!=null?it.n+' '+it.st:it.off?t('not_loaded'):it.v+' tok/s · '+(L.generating?t('generating'):t('idle')))}
     let s=it.n+(it.k==='codex'&&S.codex&&S.codex.account?' · '+S.codex.account:'')+'  '+it.v;
-    if(it.w)s+=' · '+(it.w.reset_passed?t('window_reset'):t('reset_in',until(it.w.resets_at)))+(it.wk?' · '+t('weekly',Math.round(it.wk.used)):'');
+    if(it.w)s+=' · '+resetTxt(it.w)+(it.wk?' · '+t('weekly',Math.round(it.wk.used)):'');
     if(it.badge&&alt)s+='\n'+t(SW&&SW.enabled?'tip_alt_menu':'tip_alt',alt.label,alt.left);
     return s}).join('\n')}
 function renderStrip(st,Q,alt){
@@ -646,17 +685,17 @@ function renderSet(){
   $('dispNote').textContent=note;$('dispNote').classList.toggle('hide',!note);
   document.querySelectorAll('#langSeg button').forEach(b=>b.classList.toggle('on',b.dataset.l===(st.lang||'auto')));
   $('dataDir').textContent=t('data_dir')+' · v'+(D.version||'');
-  requestAnimationFrame(fit);
+  renderSwSet();requestAnimationFrame(fit);
 }
 async function loadSet(){const d=await api('get_settings');if(d){SETDATA=d;renderSet()}}
 async function saveSet(patch){
   if(SETDATA){if(patch.sources)SETDATA.settings.sources=Object.assign({},SETDATA.settings.sources,patch.sources);else Object.assign(SETDATA.settings,patch);renderSet()}
   const d=await api('save_settings',patch);if(d){SETDATA=d;renderSet()}setTimeout(pull,300)}
 function showView(v){view=v;$('vMain').classList.toggle('hide',v!=='main');$('vSet').classList.toggle('hide',v!=='set');document.body.classList.toggle('setting',v==='set');
-  if(v==='set'){loadSet();api('redetect').then(d=>{if(d){SETDATA=d;renderSet()}})}
+  if(v==='set'){loadSet();pullSw();api('redetect').then(d=>{if(d){SETDATA=d;renderSet()}})}
   updSetBtn();if(S)render(S);lastH='';requestAnimationFrame(fit)}
 function openSettings(){pinned=true;updPin();setOpen(true);showView('set')}
-function closeSet(){showView('main');api('finish_setup')}
+function closeSet(){swSetOpen=false;swDel=null;swSetErr='';showView('main');api('finish_setup')}
 $('bSet').onclick=()=>{view==='set'?closeSet():openSettings()};
 $('emptyGo').onclick=openSettings;
 $('pN').addEventListener('mousedown',e=>e.stopPropagation());

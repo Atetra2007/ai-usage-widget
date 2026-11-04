@@ -410,6 +410,32 @@ class CodexSwitcher:
                 os.remove(self.auth_path)
             self.launcher()
 
+    def delete(self, sid):
+        """删掉一个保存的身份（账号换了不再用）。正在用的不能删：删了它的令牌就只剩 auth.json 一份，下次切走就丢了。
+        加密文件先挪进备份目录（和切换前的备份一起轮换），删错了还能从那里恢复。不动 auth.json，Codex 开着也可以。"""
+        with self.lock:
+            meta = self._meta()
+            if sid not in meta:
+                raise SwitchError("slot_unreadable")
+            _, ident = self._read_auth()
+            if ident and key_id(ident["key"]) == sid:
+                raise SwitchError("delete_current")
+            try:
+                with open(self._slot_path(sid), "rb") as f:
+                    blob = f.read()
+                os.makedirs(self.backups, exist_ok=True)
+                _write_atomic(os.path.join(self.backups, "%s-%s-deleted.dpapi" % (time.strftime("%Y%m%d-%H%M%S"), sid)),
+                              blob)
+            except OSError:
+                pass  # 文件读不出来也照样删，它本来就用不了
+            del meta[sid]
+            self._save_meta(meta)
+            if os.path.exists(self._slot_path(sid)):
+                os.remove(self._slot_path(sid))
+            files = sorted(f for f in os.listdir(self.backups) if f.endswith(".dpapi")) if os.path.isdir(self.backups) else []
+            for f in files[:-MAX_BACKUPS]:
+                os.remove(os.path.join(self.backups, f))
+
     def refresh_names(self):
         """用空间名给身份命名（查官方账号接口，只读）。个人空间没有名字，或查不到时保留原来的名字。"""
         t = now()

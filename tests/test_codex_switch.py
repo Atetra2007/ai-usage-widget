@@ -308,6 +308,30 @@ class Switching(Base):
         keys = {i["key"] for i in self.s.identities()}
         self.assertEqual(len(keys), 2)
 
+    def test_delete_saved_identity(self):
+        self.setup_two()                      # 当前登录的是 B
+        self.s.delete(sid(A1))
+        self.assertEqual([x["id"] for x in self.s.status()["slots"]], [sid(B)])
+        self.assertFalse(os.path.exists(os.path.join(self.s.dir, sid(A1) + ".dpapi")))
+        self.assertEqual(self.on_disk(), auth(*B))  # auth.json 不动
+        kept = [f for f in os.listdir(self.s.backups) if f.endswith(sid(A1) + "-deleted.dpapi")]
+        self.assertEqual(len(kept), 1)        # 删错了还能从备份恢复
+        with self.assertRaises(sw.SwitchError) as e:
+            self.s.switch(sid(A1))
+        self.assertEqual(e.exception.code, "slot_unreadable")
+
+    def test_delete_current_refused(self):
+        self.setup_two()
+        with self.assertRaises(sw.SwitchError) as e:
+            self.s.delete(sid(B))
+        self.assertEqual(e.exception.code, "delete_current")
+        self.assertEqual(len(self.s.status()["slots"]), 2)
+
+    def test_delete_unknown_refused(self):
+        self.setup_two()
+        with self.assertRaises(sw.SwitchError):
+            self.s.delete("000000000000")
+
     def test_no_rename_api_left(self):
         self.assertFalse(hasattr(self.s, "rename"))
 

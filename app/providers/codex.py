@@ -353,6 +353,8 @@ class Accounts:
         return hit[0] if hit else None
 
     def conflicts(self, key, w):
+        if key not in self.accs:  # 切换记录里的号已经删掉了（手动删除 / 45 天没见被清理）
+            return True
         fps = self.accs[key]["fps"]
         for x in w.values():
             if _live(x) and any(_overlap((x["mins"], x["resets_at"]), f) for f in fps):
@@ -680,6 +682,8 @@ class CodexCollector:
             try:
                 w, plan = parse_api(fetch_usage(ident))
                 with self.lock:
+                    if key != cur and key not in self.found:
+                        continue  # 查的途中这个号被删掉了，别再把它加回来
                     self.store.acc(key, ident)
                     if plan and not self.store.accs[key].get("plan"):
                         self.store.accs[key]["plan"] = plan
@@ -709,6 +713,18 @@ class CodexCollector:
     def kick(self):
         self.next_poll.clear()
         self.found_at = 0
+
+    def forget(self, sid):
+        """切号里删掉了一个身份：额度记录也一起删，界面上不再显示它。其他切换工具里还存着的话下次扫描会再出现。"""
+        with self.lock:
+            for k in [k for k in self.store.accs if key_id(k) == sid]:
+                del self.store.accs[k]
+                self.store.dirty = True
+                self.found.pop(k, None)
+                self.vault_keys.discard(k)
+            self.found_at = 0
+            self.store.save()
+        self.build()
 
     # ---- 给界面的状态
     def _label(self, key, a, labels):

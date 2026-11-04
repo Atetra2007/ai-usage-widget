@@ -164,6 +164,8 @@ def quota_item(key, st, L):
     head = ("Claude" if key == "claude" else "Codex") + (f" · {d['account']}" if key == "codex" and d.get("account") else "")
     if not w:
         return {"kind": "ring", "pct": None, "lv": "", "tip": head + "\n" + L["no_data"]}
+    if not w.get("reset_passed") and w.get("resets_at") and w["resets_at"] <= time.time():
+        w = {**w, "used": 0.0, "reset_passed": True, "eta": None, "ahead": False}  # 数据还没刷新，窗口已经过了重置时间
     pct, lv = round(w["used"]), level(w, st)
     lines = [f"{head}  {pct}%",
              (L["week_only"] + " · " if wk_only else "") + (L["window_reset"] if w.get("reset_passed") else
