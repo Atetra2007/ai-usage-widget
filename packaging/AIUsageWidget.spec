@@ -11,7 +11,7 @@ a = Analysis(
     pathex=[APP],
     datas=[(os.path.join(APP, 'ui'), 'ui')],
     hiddenimports=[
-        'paths', 'settings', 'wallpaper',
+        'paths', 'settings', 'wallpaper', 'taskbar', 'tray',
         'providers', 'providers.common', 'providers.claude', 'providers.codex', 'providers.codex_switch',
         'providers.local', 'providers.gpu', 'providers.lmctl',
         'webview.platforms.winforms', 'webview.platforms.edgechromium', 'clr',
