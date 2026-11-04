@@ -429,6 +429,7 @@ class Api:
         self._pf_handler = None
         self._size = (0, 0)
         self._bd_err = None
+        self._taskbar = None  # 任务栏模式验证（taskbar.Keeper），平常是 None
 
     # ---- 数据
     def state(self):
@@ -573,6 +574,9 @@ class Api:
         """拖动松手后吸附到屏幕边缘 / 四角 / 上下边中间（按任务栏以外的可用区域算）。"""
         if not (IS_WIN and self._hwnd):
             return
+        if self._taskbar:  # 摆在任务栏上时不吸附，拖走了就放回原位
+            self._taskbar.place()
+            return self._bd_rect()
         try:
             import ctypes
             from ctypes import wintypes
@@ -683,6 +687,7 @@ def win32_tweaks(api):
     """透明 + 不出现在任务栏/Alt+Tab + 全屏程序（游戏、视频）时自动隐藏。"""
     import ctypes
     from ctypes import wintypes
+    import taskbar
     user32 = ctypes.windll.user32
     form = None
     try:
@@ -863,6 +868,14 @@ def win32_tweaks(api):
             time.sleep(1.5)
     threading.Thread(target=watch, daemon=True).start()
 
+    how = taskbar.probe_mode(DATA)  # 任务栏模式的 P0 验证，见 taskbar.py
+    if how:
+        try:
+            api._taskbar = taskbar.Keeper(hwnd, how, ENGINE.stop, log_debug, log_error)
+            api._taskbar.start()
+        except Exception:
+            log_error("taskbar probe")
+
 
 def restart_self(api, why, env_count=None):
     """重启自己。env_count 是额外要 +1 的计数（环境变量名），用来限制同一种原因的重启次数。"""
@@ -1018,6 +1031,12 @@ def file_watcher(api):
                 if how == "quit":
                     api.quit()
                     continue
+                if how.startswith("hang"):  # 界面线程卡住几秒（默认 6），看任务栏会不会跟着卡（taskbar.py 的 owner 办法）
+                    from System import Action
+                    secs = float(how[4:] or 6)
+                    api._window.native.Invoke(Action(lambda: time.sleep(secs)))
+                    log_debug("dev hang test: ui thread free again")
+                    continue
                 ctypes.windll.user32.ShowWindow(api._hwnd, 0)
                 time.sleep(2)
                 if how == "old":
@@ -1106,6 +1125,8 @@ def main():
     api._window = win
 
     def on_moved(*args):
+        if api._taskbar:  # 任务栏上的位置是算出来的，不记
+            return
         try:  # 记住窗口四边，重启时按固定的那个角还原
             save_ui(x=win.x, y=win.y, w=win.width, h=win.height)
         except Exception:
