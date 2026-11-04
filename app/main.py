@@ -240,6 +240,15 @@ def save_ui(**kw):
         pass
 
 
+def whole_px(v, sc):
+    """把 v（逻辑像素）往上补到正好是整数个物理像素（150% 缩放时补成偶数）。否则网页里的视口是 538.67 这种小数，
+    钉在右下角的任务栏条落在小数位置上，卡片打开 / 关上时文字会上下差 1 像素。"""
+    for d in range(4):
+        if abs((v + d) * sc - round((v + d) * sc)) < 0.01:
+            return v + d
+    return v
+
+
 def system_dark():
     if not IS_WIN:
         return False
@@ -583,6 +592,8 @@ class Api:
                 import ctypes
                 r, W, sc = self._rects()
                 right, up = (r.l + r.r) / 2 > (W.l + W.r) / 2, (r.t + r.b) / 2 > (W.t + W.b) / 2
+                if self._mode != "desktop":  # 任务栏 / 托盘模式：内容钉在右下角，宽高要正好是整数个物理像素
+                    width, height = whole_px(width, sc), whole_px(height, sc)
                 pw, ph = int(round(width * sc)), int(round(height * sc))
                 x = r.r - pw if right else r.l
                 y = r.b - ph if up else r.t

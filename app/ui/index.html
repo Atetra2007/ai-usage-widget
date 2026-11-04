@@ -202,8 +202,12 @@ body.s-acrylic #tip{border-radius:4px;-webkit-backdrop-filter:none;backdrop-filt
    类名都带 m- 前缀：.tr 已经是进度条的轨道，body 撞上它会变成 3 px 高，整张卡片被 overflow:hidden 裁掉。 */
 body.m-tb #pill,body.m-tr #pill{display:none}
 body.m-tb #app,body.m-tr #app,body.s-acrylic.m-tb #app,body.s-acrylic.m-tr #app{display:flex;width:max-content;flex-direction:column;align-items:stretch;background:none;border:0;border-radius:0}
-body.m-tb.open #app,body.m-tr.open #app{width:max(300px,var(--sw,0px))}
-body.m-tb .card,body.m-tr .card{background:var(--panel);border:1px solid var(--edge);border-radius:8px;padding-top:4px}
+/* 内容钉在窗口右下角：Python 也是按右下角对齐窗口的，这样宽高取整差的零点几像素都落在左上，条一点都不会动；
+   换布局到窗口改好大小之间的那一帧，条也还在原来的位置（以前是从左上排，那一帧条会被挤出去） */
+body.m-tb,body.m-tr{display:flex;justify-content:flex-end;align-items:flex-end;height:100vh}
+body.m-tb.open #app,body.m-tr.open #app{min-width:300px}
+/* 卡片不参与撑宽（contain:inline-size），宽度就是 max(300, 条的宽度) */
+body.m-tb .card,body.m-tr .card{contain:inline-size;background:var(--panel);border:1px solid var(--edge);border-radius:8px;padding-top:4px}
 body.m-tb.open .card{margin-bottom:16px}
 body.m-tb #vMain,body.m-tr #vMain,body.m-tb #vSet,body.m-tr #vSet{max-height:var(--maxh,none);overflow-y:auto;overflow-x:hidden;scrollbar-width:none}
 .sec.flash{animation:secflash .9s ease}
@@ -596,8 +600,7 @@ function stripTipText(items,alt){
 function renderStrip(st,Q,alt){
   if(UI.want!=='taskbar')return;  // 设置成任务栏时才用（放不下退到托盘时也要量，空间回来了才知道能不能回去）
   const items=stripItems(st,Q,alt),el=$('strip'),html=stripHTML(UI.style,items);stripTip=stripTipText(items,alt);
-  if(el.dataset.h!==html){el.dataset.h=html;el.className='ks '+UI.style;el.innerHTML=html;
-    document.body.style.setProperty('--sw',Math.ceil(el.getBoundingClientRect().width)+'px')}
+  if(el.dataset.h!==html){el.dataset.h=html;el.className='ks '+UI.style;el.innerHTML=html}
   const m=$('tbm'),need={};
   for(const s of ['stack','row','ring']){m.className='ks '+s;m.innerHTML=stripHTML(s,items);need[s]=Math.ceil((m.getBoundingClientRect().width+2)/8)*8}  // 按 8 px 取整，数字跳动时不来回换样式
   m.innerHTML='';
