@@ -4,7 +4,7 @@
 - 把任务栏设成窗口的 owner（被拥有的窗口总在 owner 上面）：连点任务栏空白处和时钟 55 次一次都没被盖住，
   界面线程卡 6 秒时任务栏照样响应。只用前台切换事件补救的话，点时钟每次都会被盖住 30 ms 左右；
 - 换 owner 不会改层级，所以设完置顶一次；另外每 0.25 秒查一次，被盖住就重新置顶（explorer 重启后会遇到）。
-每秒读一次任务栏、托盘、任务按钮区的位置，变了就重新摆，并算出还剩多少空间。放不下、任务栏自动隐藏、
+每秒读一次任务栏、托盘、任务按钮区的位置和任务栏深浅色，变了就重新摆，并算出还剩多少空间。放不下、任务栏自动隐藏、
 不在屏幕底部、找不到任务栏时由 main.py 退到托盘图标；Keeper 一直在跑，空间回来了再换回来。
 
 MSTaskSwWClass 的左缘是准的，宽度却是没乘缩放的逻辑像素，按钮变了也不及时更新（UI Automation 读到按钮
@@ -169,13 +169,14 @@ class Keeper:
 
     # ---- 位置
     def _geometry(self):
+        """每秒拿来比的那组数据。深浅色也要放进来：换主题时任务栏不会挪，不一起比就要等到位置碰巧变了才读到。"""
         return rect(self.tb), rect(self.tray), rect(self.tasks), (u32.GetDpiForWindow(self.tb) if self.tb else 0), \
-            autohide(), left_aligned()
+            autohide(), left_aligned(), taskbar_dark()
 
     def _compute(self, g):
-        tb, tray, tasks, dpi, ah, left = g
+        tb, tray, tasks, dpi, ah, left, dark = g
         sc = (dpi or 96) / 96
-        out = {"dark": taskbar_dark(), "sc": sc}
+        out = {"dark": dark, "sc": sc}
         if not tb or not tray or tray[0] <= tb[0]:  # explorer 刚重启时托盘的位置还是 0
             return dict(out, ok=False, reason="no_taskbar")
         if ah:

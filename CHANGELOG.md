@@ -3,6 +3,16 @@
 每个版本的说明会自动出现在 GitHub Release 页面上。
 Each section below becomes the notes of the matching GitHub release.
 
+## 未发布 · Unreleased
+
+**修复**
+
+- 修复任务栏模式下，系统从浅色切回深色后，任务栏上那条的文字颜色不跟着变：以前只在任务栏位置变化时才重新读深浅色，切换主题时任务栏通常不动，所以有时跟不上。现在每秒都会检查，切换后 1 秒内跟上。
+
+**English**
+
+- Fixed the taskbar strip's text color not following a switch from the light back to the dark system theme: the theme was only re-read when the taskbar moved, and switching themes usually doesn't move it. It is now checked every second and follows within a second.
+
 ## v1.2.1 — 2026-11-04
 
 **新功能**
