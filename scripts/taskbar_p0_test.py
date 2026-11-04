@@ -1,6 +1,6 @@
-"""任务栏模式 P0 的自动测试（见 app/taskbar.py）。
+"""任务栏模式的自动测试（见 app/taskbar.py）。
 
-先在数据目录放 taskbar_probe.txt（hook 或 owner），从源码启动小组件，再运行：
+先在设置里把「显示位置」改成任务栏（源码运行时是仓库 data\\settings.json 里的 "display": "taskbar"），从源码启动小组件，再运行：
     .venv\\Scripts\\python.exe scripts\\taskbar_p0_test.py [--clicks 50] [--clock 5]
 
 会接管鼠标大约一分钟：连点任务栏空白处、点时钟打开日历再按 Esc，每次点完 0.7 秒内每 5 ms 看一次
@@ -244,9 +244,9 @@ def main():
     ap.add_argument("--clock", type=int, default=5)
     a = ap.parse_args()
     try:
-        with open(os.path.join(DATA, "taskbar_probe.txt"), "r", encoding="utf-8") as f:
-            how = f.read().strip()
-    except OSError:
+        with open(os.path.join(DATA, "settings.json"), "r", encoding="utf-8") as f:
+            how = json.load(f).get("display", "?")
+    except (OSError, ValueError):
         how = "?"
     widget = u32.FindWindowW(None, TITLE)
     tb = u32.FindWindowW("Shell_TrayWnd", None)

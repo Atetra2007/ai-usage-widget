@@ -3,6 +3,31 @@
 每个版本的说明会自动出现在 GitHub Release 页面上。
 Each section below becomes the notes of the matching GitHub release.
 
+## 未发布 · Unreleased
+
+**新功能**
+
+- 新增「显示位置」（设置 → 显示位置），三选一，切换不用重启：
+  - **桌面**：和以前一样浮在桌面上。
+  - **任务栏**：嵌在任务栏托盘左边的空白处，高度跟任务栏一致，文字跟任务栏的深浅色走。默认「双行」（上面是名字和百分比，下面是进度条，本地模型是速度曲线），另有「单行」和更窄的「环形」。点一下在上方弹出详情卡片（设置里可以改成悬停展开），悬停先显示摘要。任务按钮太多放不下时先换成环形，还放不下、任务栏设成自动隐藏或不在屏幕底部时改用托盘图标，空出位置后自动回来。
+  - **托盘**：只放托盘图标，每个来源一个（Claude、Codex 是 5 小时用量的圆环，本地模型是闪电），悬停看详情，左键打开卡片并停在那一节。桌面和任务栏模式下也可以打开「同时显示托盘图标」。
+- 右键菜单：在小组件或托盘图标上右键，可以直接切 Codex 身份、加载 Flash-Next 或卸载本地模型、刷新、打开设置、换显示位置、退出。Codex 开着时切号会先弹出卡片确认，和在卡片里点「切换」一样。
+- 卡片关着时，切号、加载 / 卸载模型完成或失败会用托盘图标弹一条系统通知；没有托盘图标时在任务栏条上对应那一栏闪几下。条上还会显示「切换中」「加载中 0:42」，Codex 快用完而另一个已保存的身份还有余量时名字旁边会出现 ⇄。
+
+**改进**
+
+- 卡片在正在切号、等待确认或模型加载中时，鼠标移开也不会收起。
+
+**English**
+
+- New "Where to show" setting (Settings → Where to show), switchable without restarting:
+  - **Desktop**: floating on the desktop as before.
+  - **Taskbar**: in the empty space left of the tray, as tall as the taskbar, with text that follows the taskbar's light/dark theme. Two-line by default (name and percentage over a progress bar, a speed chart for the local model), plus one-line and a narrower ring style. Click it to open the details card above (or switch to opening on hover in settings); hovering shows a summary first. When there are too many taskbar buttons it switches to rings, and if even that doesn't fit, the taskbar auto-hides or isn't at the bottom, it uses tray icons instead, moving back when there's room.
+  - **Tray**: tray icons only, one per source (5-hour usage rings for Claude and Codex, a bolt for the local model). Hover for details, click to open the card at that section. Tray icons can also be turned on in the desktop and taskbar modes.
+- Right-click menu: right-click the widget or a tray icon to switch Codex identities, load Flash-Next or unload the local model, refresh, open settings, change where it's shown, or quit. If Codex is open, switching opens the card to confirm first, just like clicking "Switch" there.
+- When the card is closed, a system notification from the tray icon tells you when a switch or a model load/unload finishes or fails; without tray icons, that column on the taskbar strip flashes instead. The strip also shows "switching" and "loading 0:42", and a ⇄ next to Codex when it's running low and another saved identity has room.
+- The card no longer closes when the mouse leaves while a switch is running, a confirmation is waiting, or a model is loading.
+
 ## v1.2.0 — 2026-11-04
 
 **新功能**

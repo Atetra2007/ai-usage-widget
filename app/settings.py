@@ -14,6 +14,8 @@ from providers.common import NO_WINDOW
 
 SOURCES = ("claude", "codex", "local", "gpu")
 STYLES = ("smoke", "frost", "clear", "acrylic")
+DISPLAYS = ("desktop", "taskbar", "tray")
+TB_STYLES = ("stack", "row", "ring")
 
 DEFAULTS = {
     "version": 1,
@@ -21,6 +23,11 @@ DEFAULTS = {
     "seen": [],                 # 用户已经看过的来源（新识别到的来源会在设置里提示）
     "style": "smoke",
     "mode": "popup",            # popup = 悬停展开；pill = 只显示胶囊
+    "display": "desktop",       # desktop = 桌面悬浮；taskbar = 贴在任务栏托盘左边；tray = 只有托盘图标
+    "taskbar_style": "stack",   # stack = 双行；row = 单行；ring = 环形（放不下时也会临时换成它）
+    "taskbar_open": "click",    # click = 点击展开卡片；hover = 悬停展开
+    "taskbar_gap": 8,           # 离托盘多少逻辑像素
+    "tray_icon": False,         # 桌面 / 任务栏模式下也显示托盘图标（仅托盘模式总会显示）
     "lang": "auto",             # auto / zh / en
     "claude_refresh": True,     # 访问令牌过期时自动刷新并写回 Claude Code 凭证
     "claude_poll_seconds": 180,
@@ -47,7 +54,8 @@ DEFAULTS = {
 
 # 允许界面修改的键
 EDITABLE = {"sources", "style", "mode", "lang", "claude_refresh", "codex_live", "codex_switch", "warn_percent", "danger_percent",
-            "snap_distance", "snap_margin", "hide_on_fullscreen", "local_log_dirs", "seen"}
+            "snap_distance", "snap_margin", "hide_on_fullscreen", "local_log_dirs", "seen",
+            "display", "taskbar_style", "taskbar_open", "tray_icon"}
 
 
 class Settings:
@@ -124,6 +132,11 @@ class Settings:
                     continue
                 elif k == "lang" and v not in ("auto", "zh", "en"):
                     continue
+                elif (k == "display" and v not in DISPLAYS) or (k == "taskbar_style" and v not in TB_STYLES) \
+                        or (k == "taskbar_open" and v not in ("click", "hover")):
+                    continue
+                elif k == "tray_icon":
+                    v = bool(v)
                 elif k in ("warn_percent", "danger_percent", "snap_distance", "snap_margin"):
                     try:
                         v = max(0, min(100 if "percent" in k else 400, int(v)))

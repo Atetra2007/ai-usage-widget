@@ -29,6 +29,12 @@ VERSION = "1.2.0"
 TITLE = "AI Usage Widget"
 IS_WIN = sys.platform == "win32"
 DATA = paths.data_dir()
+TRAY_HINT = {  # 第一次换到仅托盘模式时弹的通知：Win11 默认把新图标收进「^」里
+    "zh": ("托盘图标可能收在「^」里",
+           "点任务栏右边的 ^，把图标拖到任务栏上就能一直看到；也可以在 设置 → 个性化 → 任务栏 → 其他系统托盘图标 里打开。"),
+    "en": ("Tray icons may be hidden under ^",
+           "Click ^ at the right of the taskbar and drag the icons onto it, or turn them on in "
+           "Settings → Personalization → Taskbar → Other system tray icons.")}
 
 
 def log_debug(msg):
@@ -429,16 +435,35 @@ class Api:
         self._pf_handler = None
         self._size = (0, 0)
         self._bd_err = None
-        self._taskbar = None  # 任务栏模式验证（taskbar.Keeper），平常是 None
+        # 显示位置（见 _apply_display）：设置是任务栏、但放不下 / 自动隐藏时，实际会退到托盘
+        self._taskbar = None    # taskbar.Keeper
+        self._tray = None       # tray.Tray
+        self._mode = "desktop"  # 实际的显示位置
+        self._fallback = None   # 任务栏模式退到托盘的原因：no_room / autohide / position / no_taskbar
+        self._tb_style = None   # 任务栏上实际用的样式（放不下时会从用户选的换成 ring）
+        self._tb_need = {}      # 网页量出来的三种样式的宽度（逻辑像素）
+        self._card_open = False
+        self._tray_anchor = None
+        self._tip = None        # 任务栏条上的悬停提示（WinForms ToolTip）
+        self._dlock = threading.RLock()
 
     # ---- 数据
     def state(self):
-        return ENGINE.snapshot()
+        st = dict(ENGINE.snapshot())
+        st["ui"] = self._ui()
+        return st
 
     def init(self):
         return {"style": SETTINGS.get("style"), "mode": SETTINGS.get("mode"), "lang": SETTINGS.get("lang"),
                 "up": self._anchor()[1], "first_run": SETTINGS.first_run, "version": VERSION,
-                "dark": system_dark(), "accent": accent_colors()}
+                "dark": system_dark(), "accent": accent_colors(), "ui": self._ui()}
+
+    def _ui(self):
+        """给网页的显示位置信息：实际模式、任务栏样式、打开方式、任务栏深浅色、卡片最高多高。"""
+        info = self._taskbar.info if self._taskbar else {}
+        return {"display": self._mode, "want": SETTINGS.get("display", "desktop"), "fallback": self._fallback,
+                "style": self._tb_style or SETTINGS.get("taskbar_style", "stack"), "open": SETTINGS.get("taskbar_open", "click"),
+                "tb_dark": info.get("dark", True), "tray": bool(self._tray and self._tray_keys()), "maxh": self._max_card_h()}
 
     def get_settings(self):
         return {"settings": SETTINGS.public(), "detect": ENGINE.detect, "autostart": S.autostart_enabled(),
@@ -451,6 +476,8 @@ class Api:
             seen |= {k for k, v in ENGINE.detect.items() if v.get("status") == "ok"}
             SETTINGS.update({"seen": sorted(seen)})
         ENGINE.kick()
+        if {"display", "taskbar_style", "tray_icon", "sources"} & set(patch or {}):
+            threading.Thread(target=self._apply_display, args=("settings",), daemon=True).start()
         return self.get_settings()
 
     def finish_setup(self):
@@ -562,6 +589,8 @@ class Api:
                 SWP_NOZORDER, SWP_NOACTIVATE, SWP_NOOWNERZORDER = 0x0004, 0x0010, 0x0200
                 ctypes.windll.user32.SetWindowPos(self._hwnd, 0, x, y, pw, ph,
                                                   SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER)
+                if self._mode == "taskbar" and self._taskbar:
+                    self._taskbar.place()
                 return self._bd_rect()
             from webview.window import FixPoint
             right, up = self._anchor()
@@ -574,8 +603,9 @@ class Api:
         """拖动松手后吸附到屏幕边缘 / 四角 / 上下边中间（按任务栏以外的可用区域算）。"""
         if not (IS_WIN and self._hwnd):
             return
-        if self._taskbar:  # 摆在任务栏上时不吸附，拖走了就放回原位
-            self._taskbar.place()
+        if self._mode != "desktop":  # 任务栏 / 托盘模式不吸附；任务栏上拖走了就放回原位
+            if self._mode == "taskbar" and self._taskbar:
+                self._taskbar.place()
             return self._bd_rect()
         try:
             import ctypes
@@ -628,6 +658,225 @@ class Api:
     def refresh(self):
         ENGINE.kick()
 
+    # ---- 显示位置：桌面 / 任务栏 / 托盘
+    def set_display(self, mode):
+        SETTINGS.update({"display": mode})
+        self._apply_display("menu")
+
+    def tb_need(self, widths):
+        """网页量好的三种任务栏样式的宽度：放不下用户选的就换环形，环形也放不下就退到托盘。"""
+        need = {k: int(v) for k, v in (widths or {}).items() if k in S.TB_STYLES and isinstance(v, (int, float))}
+        if need != self._tb_need:
+            self._tb_need = need
+            self._apply_display("strip size")
+
+    def _decide(self):
+        want = SETTINGS.get("display", "desktop")
+        if want != "taskbar":
+            return want, None, None
+        info = self._taskbar.info if self._taskbar else {"ok": False, "reason": "no_taskbar"}
+        if not info.get("ok"):
+            return "tray", None, info.get("reason")
+        style, room, need = SETTINGS.get("taskbar_style", "stack"), info.get("room", 0), self._tb_need
+        if need.get(style) and room < need[style]:
+            if need.get("ring") and room >= need["ring"]:
+                style = "ring"
+            else:
+                return "tray", None, "no_room"
+        return "taskbar", style, None
+
+    def _tray_keys(self):
+        """要显示的托盘图标：仅托盘模式（含任务栏放不下时）总是显示，其他模式看「同时显示托盘图标」。"""
+        if self._mode != "tray" and not SETTINGS.get("tray_icon"):
+            return []
+        en = SETTINGS.get("sources") or {}
+        return [k for k in ("claude", "codex", "local") if en.get(k)]
+
+    def _apply_display(self, why=""):
+        if not (IS_WIN and self._hwnd):
+            return
+        with self._dlock:
+            mode, style, fb = self._decide()
+            old, self._mode, self._tb_style, self._fallback = self._mode, mode, style, fb
+            if self._tray:
+                self._tray.show(self._tray_keys())
+            if mode == old:
+                return
+            log_debug(f"display: {old} -> {mode} (setting {SETTINGS.get('display')}, {fb or style or '-'}, {why})")
+            if self._taskbar:
+                self._taskbar.set_active(mode == "taskbar")
+            if mode == "tray":
+                self._card_open = False
+                self._park()
+            else:
+                if mode == "desktop":
+                    self._restore_desktop_pos()
+                self._show()
+            if mode == "tray" and not load_ui().get("tray_hint") and self._tray:  # 第一次换到托盘：告诉用户图标可能收在「^」里
+                save_ui(tray_hint=True)
+                threading.Timer(2.0, lambda: self._tray.notify("claude", *TRAY_HINT[self._tray_lang()])).start()
+        threading.Thread(target=lambda: run_js(self, "window.pull&&pull()", 3), daemon=True).start()  # 网页马上按新模式重画
+
+    def _on_taskbar(self, info):
+        """任务栏变了（Keeper 线程里调）：换个线程重新判断显示位置，免得两边的锁互相等。"""
+        threading.Thread(target=self._apply_display, args=("taskbar changed",), daemon=True).start()
+
+    def _may_show(self):
+        """全屏程序关掉后要不要把窗口显示回来：托盘模式下只有卡片开着时才显示。"""
+        return self._mode != "tray" or self._card_open
+
+    def _park(self):
+        """仅托盘模式下卡片收起时把窗口挪到屏幕外，而不是藏起来：WebView2 的窗口藏着时改了大小，
+        再显示出来就是一片空白（实测），一直显示着它才会照常画。"""
+        import ctypes
+        u32 = ctypes.windll.user32
+        u32.SetWindowPos(self._hwnd, 0, u32.GetSystemMetrics(76) - 4000, u32.GetSystemMetrics(77), 0, 0,
+                         0x0001 | 0x0004 | 0x0010)  # SM_XVIRTUALSCREEN / SM_YVIRTUALSCREEN；NOSIZE | NOZORDER | NOACTIVATE
+
+    def _show(self):
+        import ctypes
+        if not ctypes.windll.user32.IsWindowVisible(self._hwnd) and self._show_again:
+            self._show_again()
+
+    def _restore_desktop_pos(self):
+        """从任务栏 / 托盘回到桌面：按 ui.json 记的位置（逻辑像素）放回去，靠哪个角就按哪个角对齐。"""
+        import ctypes
+        ui = load_ui()
+        if ui.get("x") is None:
+            return
+        r, W, sc = self._rects()
+        x, y, w, h = ui["x"] * sc, ui["y"] * sc, ui.get("w", 240) * sc, ui.get("h", 34) * sc
+        cw, ch = r.r - r.l, r.b - r.t
+        if x + w / 2 > (W.l + W.r) / 2:
+            x += w - cw
+        if y + h / 2 > (W.t + W.b) / 2:
+            y += h - ch
+        x, y = max(W.l, min(x, W.r - cw)), max(W.t, min(y, W.b - ch))
+        ctypes.windll.user32.SetWindowPos(self._hwnd, 0, int(x), int(y), 0, 0, 0x0001 | 0x0004 | 0x0010)
+
+    def _max_card_h(self):
+        """卡片最多多高（逻辑像素）：任务栏 / 托盘模式下卡片向上长，不能超出屏幕。"""
+        if not (IS_WIN and self._hwnd):
+            return 0
+        try:
+            _, W, sc = self._rects()
+            return int((W.b - W.t) / sc) - 96
+        except Exception:
+            return 0
+
+    def _work_at(self, x, y):
+        import ctypes
+        from ctypes import wintypes
+
+        class RECT(ctypes.Structure):
+            _fields_ = [("l", ctypes.c_long), ("t", ctypes.c_long), ("r", ctypes.c_long), ("b", ctypes.c_long)]
+
+        class MONITORINFO(ctypes.Structure):
+            _fields_ = [("cbSize", wintypes.DWORD), ("rcMonitor", RECT), ("rcWork", RECT), ("dwFlags", wintypes.DWORD)]
+        u32 = ctypes.windll.user32
+        u32.MonitorFromPoint.restype = wintypes.HANDLE
+        mi = MONITORINFO()
+        mi.cbSize = ctypes.sizeof(MONITORINFO)
+        u32.GetMonitorInfoW(wintypes.HANDLE(u32.MonitorFromPoint(wintypes.POINT(int(x), int(y)), 2)), ctypes.byref(mi))
+        return mi.rcWork
+
+    def _place_tray_card(self):
+        """仅托盘模式下卡片弹在托盘上方：右边对着点的那个图标（最多到屏幕右边留 12 px），底边离任务栏 12 px。"""
+        import ctypes
+        import taskbar
+        r, _, sc = self._rects()
+        ax, ay = self._tray_anchor or (None, None)
+        if ax is None:
+            tb = taskbar.rect(taskbar.u32.FindWindowW("Shell_TrayWnd", None))
+            ax, ay = (tb[2] - 200 * sc, tb[1]) if tb else (r.r, r.b)
+        W = self._work_at(ax, ay)
+        right = min(ax + int(40 * sc), W.r - int(12 * sc))
+        x, y = right - (r.r - r.l), W.b - int(12 * sc) - (r.b - r.t)
+        ctypes.windll.user32.SetWindowPos(self._hwnd, 0, int(x), int(y), 0, 0, 0x0001 | 0x0004 | 0x0010)
+
+    def card(self, is_open):
+        """网页告诉我们卡片开了 / 关了：仅托盘模式下窗口跟着挪到托盘上方 / 屏幕外。"""
+        self._card_open = bool(is_open)
+        if self._mode != "tray" or not IS_WIN:
+            return
+        if is_open:
+            self._show()
+            self._place_tray_card()
+        else:
+            self._park()
+
+    def notify(self, key, title, body=""):
+        """切号、加载模型这类操作完成时卡片是关着的：用托盘图标弹通知。没有托盘图标就返回 False，网页会在条上闪一下。"""
+        return bool(self._tray and self._tray.notify(key, title, body))
+
+    def context_menu(self):
+        if self._tray:
+            self._tray.popup_menu()
+
+    def tb_tip(self, text):
+        """任务栏条上的悬停提示。条只有 40 px 高，网页里的提示画不下，又不能为了提示改窗口大小（WebView 会闪），
+        所以用 WinForms 的 ToolTip，它是一个单独的小窗口，显示在条上方。"""
+        if not (IS_WIN and self._window):
+            return
+        try:
+            from System import Action
+            from System.Drawing import Point
+            from System.Windows.Forms import ToolTip
+            import ctypes
+            form = self._window.native
+            sc = (ctypes.windll.user32.GetDpiForWindow(self._hwnd) or 96) / 96
+
+            def run():
+                if self._tip is None:
+                    self._tip = ToolTip()
+                    self._tip.ShowAlways = True
+                if not text:
+                    self._tip.Hide(form)
+                    return
+                h = int((str(text).count("\n") + 1) * 17 * sc + 10 * sc)
+                self._tip.Show(str(text), form, Point(0, -h - int(8 * sc)), 10000)
+            form.BeginInvoke(Action(run))
+        except Exception:
+            log_error("tb tip")
+
+    # ---- 托盘线程用（tray.py）
+    def _tray_snapshot(self):
+        return ENGINE.snapshot()
+
+    def _tray_lang(self):
+        lang = SETTINGS.get("lang", "auto")
+        if lang in ("zh", "en"):
+            return lang
+        try:
+            import ctypes
+            return "zh" if (ctypes.windll.kernel32.GetUserDefaultUILanguage() & 0x3FF) == 0x04 else "en"
+        except Exception:
+            return "zh"
+
+    def _tray_display(self):
+        return SETTINGS.get("display", "desktop")
+
+    def _tray_click(self, key, x, y):
+        """左键点托盘图标：打开卡片，停在这个来源那一节；再点一次收起。"""
+        self._tray_anchor = (x, y)
+        run_js(self, f"window.trayOpen&&trayOpen({json.dumps(key)})", 5)
+
+    def _tray_menu(self, cmd, arg):
+        if cmd == "switch":
+            run_js(self, f"window.menuSwitch&&menuSwitch({json.dumps(arg)})", 5)
+        elif cmd in ("load", "unload"):
+            run_js(self, f"window.menuLocal&&menuLocal({json.dumps(cmd)})", 5)
+        elif cmd == "card":
+            if self._mode == "tray":
+                self._tray_anchor = None
+            run_js(self, f"window.trayOpen&&trayOpen({json.dumps(arg)},true)", 5)
+        elif cmd == "refresh":
+            ENGINE.kick()
+        elif cmd == "display":
+            self.set_display(arg)
+        elif cmd == "quit":
+            self.quit()
+
     # ---- 本地模型加载 / 卸载
     def local_load(self):
         ENGINE.lmctl.load()
@@ -671,6 +920,8 @@ class Api:
 
     def quit(self):
         ENGINE.stop.set()
+        if self._tray:
+            self._tray.close()
         self._window.destroy()
 
 
@@ -855,26 +1106,30 @@ def win32_tweaks(api):
                 if SETTINGS.get("hide_on_fullscreen", True):
                     fs, info = is_fullscreen(user32.GetForegroundWindow())
                 streak = streak + 1 if fs else 0
-                if streak >= 2 and not hidden:  # 连续两次（约 3 秒）都是全屏才隐藏，避免误触
+                # 连续两次（约 3 秒）都是全屏才隐藏，避免误触。看窗口实际可见与否：换显示位置时可能刚被显示出来
+                if streak >= 2 and user32.IsWindowVisible(hwnd) and api._mode != "tray":  # 托盘模式下平时就在屏幕外
                     log_debug(f"hide for fullscreen window {info}")
                     user32.ShowWindow(hwnd, 0)
                     hidden = True
                 elif not fs and hidden:
-                    log_debug("show (fullscreen window gone)")
-                    show_again()
                     hidden = False
+                    if api._may_show():  # 仅托盘模式下窗口平时就是藏着的
+                        log_debug("show (fullscreen window gone)")
+                        show_again()
             except Exception:
                 log_error("fullscreen watch")
             time.sleep(1.5)
     threading.Thread(target=watch, daemon=True).start()
 
-    how = taskbar.probe_mode(DATA)  # 任务栏模式的 P0 验证，见 taskbar.py
-    if how:
-        try:
-            api._taskbar = taskbar.Keeper(hwnd, how, ENGINE.stop, log_debug, log_error)
-            api._taskbar.start()
-        except Exception:
-            log_error("taskbar probe")
+    try:  # 显示位置：Keeper 一直读任务栏（任务栏模式放不下时要知道什么时候能回来），托盘线程管图标和右键菜单
+        import tray
+        api._taskbar = taskbar.Keeper(hwnd, SETTINGS.get("taskbar_gap", 8), api._on_taskbar, log_debug, log_error)
+        api._taskbar.start()
+        api._tray = tray.Tray(api, log_debug, log_error)
+        api._tray.start()
+    except Exception:
+        log_error("display setup")
+    api._apply_display("start")
 
 
 def restart_self(api, why, env_count=None):
@@ -894,6 +1149,8 @@ def restart_self(api, why, env_count=None):
         log_error("restart")
         return
     ENGINE.stop.set()
+    if api._tray:  # 不删掉的话旧图标要等鼠标划过才消失
+        api._tray.close()
     try:
         api._window.destroy()
     except Exception:
@@ -1031,6 +1288,9 @@ def file_watcher(api):
                 if how == "quit":
                     api.quit()
                     continue
+                if how.startswith("display:"):  # 换显示位置（desktop / taskbar / tray），测试脚本用
+                    api.set_display(how.split(":", 1)[1])
+                    continue
                 if how.startswith("hang"):  # 界面线程卡住几秒（默认 6），看任务栏会不会跟着卡（taskbar.py 的 owner 办法）
                     from System import Action
                     secs = float(how[4:] or 6)
@@ -1108,6 +1368,8 @@ def main():
         if cy > (T + B) / 2:
             y = y + h - H0
         x, y = max(L, min(x, R - W0)), max(T, min(y, B - H0))
+    if SETTINGS.get("display", "desktop") != "desktop":  # 任务栏 / 托盘模式：先放在屏幕外，摆好位置再出来，不在桌面上闪一下
+        x, y = min(s[0] for s in screens or [primary]) - 4000, primary[1]
     dv = debug_variant()
     if dv is not None:
         log_debug(f"debug variant {dv}")
@@ -1125,7 +1387,7 @@ def main():
     api._window = win
 
     def on_moved(*args):
-        if api._taskbar:  # 任务栏上的位置是算出来的，不记
+        if api._mode != "desktop" or SETTINGS.get("display", "desktop") != "desktop":  # 任务栏 / 托盘上的位置是算出来的，不记
             return
         try:  # 记住窗口四边，重启时按固定的那个角还原
             save_ui(x=win.x, y=win.y, w=win.width, h=win.height)
@@ -1146,6 +1408,8 @@ def main():
     win.events.shown += on_shown
     webview.start(debug=bool(os.environ.get("AIW_DEBUG")))
     ENGINE.stop.set()
+    if api._tray:
+        api._tray.close()
 
 
 if __name__ == "__main__":

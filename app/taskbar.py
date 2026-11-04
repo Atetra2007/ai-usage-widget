@@ -1,29 +1,23 @@
-"""任务栏模式的 P0 验证：把现有胶囊摆到托盘左边，并让它一直在任务栏上面。
+"""任务栏模式：把小组件摆在任务栏托盘左边的空白处，并让它一直在任务栏上面。
 
-数据目录里放一个 taskbar_probe.txt，写 hook 或 owner 就打开（没有这个文件就是平常的桌面模式）。
-两种保持层级的办法，都会每 0.25 秒查一次，被任务栏盖住就重新置顶：
-- hook：另外前台窗口一变就连着查几次；
-- owner：把任务栏设成窗口的 owner（被拥有的窗口总在 owner 上面），设完置顶一次。
-被盖住多久、任务栏位置 / 任务按钮区宽度变化、explorer 重启都写进 debug.log（以 "taskbar:" 开头）。
+保持层级的办法是 2026-11-04 在 4K 150% 的 Win11 25H2 上实测后定的（scripts/taskbar_p0_test.py）：
+- 把任务栏设成窗口的 owner（被拥有的窗口总在 owner 上面）：连点任务栏空白处和时钟 55 次一次都没被盖住，
+  界面线程卡 6 秒时任务栏照样响应。只用前台切换事件补救的话，点时钟每次都会被盖住 30 ms 左右；
+- 换 owner 不会改层级，所以设完置顶一次；另外每 0.25 秒查一次，被盖住就重新置顶（explorer 重启后会遇到）。
+每秒读一次任务栏、托盘、任务按钮区的位置，变了就重新摆，并算出还剩多少空间。放不下、任务栏自动隐藏、
+不在屏幕底部、找不到任务栏时由 main.py 退到托盘图标；Keeper 一直在跑，空间回来了再换回来。
 
-2026-11-04 在 4K 150% 的 Win11 25H2 上实测（scripts/taskbar_p0_test.py）：
-- 点任务栏空白处 50 次 + 点时钟 5 次：hook 被盖住 6 次，最长 33 ms（每次都是前台事件那一下补回来的）；owner 一次都没有。
-- owner 下界面线程卡 6 秒，点时钟照样 44 ms 就有反应，没出现输入队列连在一起卡任务栏的情况。
-- explorer 重启：两种都能找到新任务栏重新摆好；但 owner 换了 owner 不会自己挪到上面，要再置顶一次。
-- MSTaskSwWClass 左缘是准的，宽度却是没乘缩放的逻辑像素，按钮变了也不及时更新；
-  图标居中时右缘按任务栏中线对称算（task_right），左对齐时要用 UI Automation 读按钮。
+MSTaskSwWClass 的左缘是准的，宽度却是没乘缩放的逻辑像素，按钮变了也不及时更新（UI Automation 读到按钮
+实际到 2317，它报 2052）：图标居中时右缘按任务栏中线对称算，靠左时用左缘加宽度乘缩放（可能慢一拍）。
 """
 import ctypes
-import os
 import threading
 import time
+import winreg
 from ctypes import wintypes
 
-MODES = ("hook", "owner")
-GAP = 8          # 离托盘多少逻辑像素
-PILL_H = 34      # 胶囊收起时的窗口高度（逻辑像素），按它在任务栏里上下居中
-POLL = 0.25      # 兜底检查间隔（秒）
-BURST = (0, 0.03, 0.1, 0.25, 0.5)  # 前台切换后隔多久各查一次：任务栏常常在事件之后才把自己提上来
+STRIP_H = 40     # 任务栏上那条的高度（逻辑像素），在任务栏里上下居中
+POLL = 0.25      # 层级检查间隔（秒）
 
 HWND = wintypes.HWND
 u32 = ctypes.WinDLL("user32")  # 单独一份，改 argtypes 不影响别处
@@ -41,21 +35,15 @@ u32.GetDpiForWindow.argtypes = [HWND]
 u32.SetWindowPos.argtypes = [HWND, HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, wintypes.UINT]
 u32.SetWindowLongPtrW.restype = ctypes.c_ssize_t
 u32.SetWindowLongPtrW.argtypes = [HWND, ctypes.c_int, ctypes.c_ssize_t]
-u32.GetMessageW.argtypes = [ctypes.c_void_p, HWND, wintypes.UINT, wintypes.UINT]
-u32.TranslateMessage.argtypes = [ctypes.c_void_p]
-u32.DispatchMessageW.argtypes = [ctypes.c_void_p]
-WINEVENTPROC = ctypes.WINFUNCTYPE(None, wintypes.HANDLE, wintypes.DWORD, HWND, wintypes.LONG, wintypes.LONG,
-                                  wintypes.DWORD, wintypes.DWORD)
-u32.SetWinEventHook.restype = wintypes.HANDLE
-u32.SetWinEventHook.argtypes = [wintypes.DWORD, wintypes.DWORD, wintypes.HMODULE, WINEVENTPROC,
-                                wintypes.DWORD, wintypes.DWORD, wintypes.DWORD]
+u32.MonitorFromWindow.restype = wintypes.HANDLE
+u32.MonitorFromWindow.argtypes = [HWND, wintypes.DWORD]
+u32.GetMonitorInfoW.argtypes = [wintypes.HANDLE, ctypes.c_void_p]
 shell32.SHAppBarMessage.restype = ctypes.c_size_t
 shell32.SHAppBarMessage.argtypes = [wintypes.DWORD, ctypes.c_void_p]
 
 HWND_TOPMOST = -1
 GW_HWNDPREV = 3
 GWLP_HWNDPARENT = -8
-EVENT_SYSTEM_FOREGROUND = 0x0003
 SWP_NOSIZE, SWP_NOMOVE, SWP_NOZORDER, SWP_NOACTIVATE = 0x0001, 0x0002, 0x0004, 0x0010
 
 
@@ -63,19 +51,13 @@ class RECT(ctypes.Structure):
     _fields_ = [("l", ctypes.c_long), ("t", ctypes.c_long), ("r", ctypes.c_long), ("b", ctypes.c_long)]
 
 
+class MONITORINFO(ctypes.Structure):
+    _fields_ = [("cbSize", wintypes.DWORD), ("rcMonitor", RECT), ("rcWork", RECT), ("dwFlags", wintypes.DWORD)]
+
+
 class APPBARDATA(ctypes.Structure):
     _fields_ = [("cbSize", wintypes.DWORD), ("hWnd", HWND), ("uCallbackMessage", wintypes.UINT),
                 ("uEdge", wintypes.UINT), ("rc", RECT), ("lParam", wintypes.LPARAM)]
-
-
-def probe_mode(data_dir):
-    """taskbar_probe.txt 里写的办法；没有文件或写的不认识就返回 None。"""
-    try:
-        with open(os.path.join(data_dir, "taskbar_probe.txt"), "r", encoding="utf-8") as f:
-            m = f.read().strip().lower()
-    except OSError:
-        return None
-    return m if m in MODES else None
 
 
 def rect(h):
@@ -85,6 +67,15 @@ def rect(h):
     return r.l, r.t, r.r, r.b
 
 
+def monitor(h):
+    """窗口所在屏幕的 (整块屏幕, 可用区域)。"""
+    mi = MONITORINFO()
+    mi.cbSize = ctypes.sizeof(MONITORINFO)
+    u32.GetMonitorInfoW(u32.MonitorFromWindow(h, 2), ctypes.byref(mi))  # MONITOR_DEFAULTTONEAREST
+    m, w = mi.rcMonitor, mi.rcWork
+    return (m.l, m.t, m.r, m.b), (w.l, w.t, w.r, w.b)
+
+
 def find():
     """主屏任务栏，和它里面两个还跟着实际布局走的老窗口：托盘（TrayNotifyWnd）、任务按钮区（MSTaskSwWClass）。"""
     tb = u32.FindWindowW("Shell_TrayWnd", None)
@@ -92,13 +83,6 @@ def find():
     rebar = u32.FindWindowExW(tb, None, "ReBarWindow32", None) if tb else None
     tasks = u32.FindWindowExW(rebar, None, "MSTaskSwWClass", None) if rebar else None
     return tb, tray, tasks
-
-
-def task_right(tb, tasks):
-    """任务按钮区的右缘。MSTaskSwWClass 的宽度不可靠（见上面），图标居中时按左缘对称过去。"""
-    if not tb or not tasks:
-        return None
-    return tb[0] + tb[2] - tasks[0]
 
 
 def autohide():
@@ -117,65 +101,131 @@ def above(a, b):
     return False
 
 
+def _reg(path, name):
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, path) as k:
+            return winreg.QueryValueEx(k, name)[0]
+    except OSError:
+        return None
+
+
+def left_aligned():
+    return _reg(r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "TaskbarAl") == 0
+
+
+def taskbar_dark():
+    """任务栏跟「Windows 模式」走（SystemUsesLightTheme），不是 system_dark() 读的应用模式。"""
+    return _reg(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "SystemUsesLightTheme") != 1
+
+
+def task_right(tb, tasks, sc, left):
+    """任务按钮区的右缘（物理像素）。MSTaskSwWClass 的宽度不可靠，见上面。"""
+    if not tb or not tasks:
+        return None
+    if left:
+        return tasks[0] + round((tasks[2] - tasks[0]) * sc)
+    return tb[0] + tb[2] - tasks[0]
+
+
 class Keeper:
-    def __init__(self, hwnd, how, stop, log, err):
-        self.hwnd, self.how, self.stop, self.log, self.err = hwnd, how, stop, log, err
+    """一直读任务栏的位置（info：能不能放、还剩多少空间、深浅色），active 时才挂到任务栏下面、摆位置、保持层级。"""
+
+    def __init__(self, hwnd, gap, on_change, log, err):
+        self.hwnd, self.gap, self.on_change, self.log, self.err = hwnd, gap, on_change, log, err
+        self.active = False
         self.tb = self.tray = self.tasks = None
         self.geo = None
-        self.wake = threading.Event()
-        self.covered_at = None    # 这次被盖住是什么时候开始的
-        self.covered_src = None
-        self.no_room = False
-        self.stats = {"covered": 0, "fixed_event": 0, "fixed_poll": 0, "max_ms": 0}
-        self._proc = None         # WinEvent 回调要一直有人引用着，不然会被回收
+        self.info = {"ok": False, "reason": "no_taskbar", "dark": True}
+        self.covered_at = None
+        self.lock = threading.RLock()
+        self.stop = threading.Event()
 
     def start(self):
-        self._refind("start")
-        if self.how == "hook":
-            threading.Thread(target=self._hook, daemon=True).start()
+        with self.lock:
+            self._refind("start")
         threading.Thread(target=self._run, daemon=True).start()
+
+    def close(self):
+        self.stop.set()
+        self.set_active(False)
+
+    def set_active(self, on):
+        with self.lock:
+            if on == self.active:
+                return
+            self.active = on
+            if on:
+                self._own()
+                self.place()
+            else:
+                u32.SetWindowLongPtrW(self.hwnd, GWLP_HWNDPARENT, 0)  # 不再挂在任务栏下面
+                self.covered_at = None
+
+    def set_gap(self, gap):
+        with self.lock:
+            if gap != self.gap:
+                self.gap = gap
+                self._update(self.geo, "gap changed")
 
     # ---- 位置
     def _geometry(self):
-        return rect(self.tb), rect(self.tray), rect(self.tasks), u32.GetDpiForWindow(self.tb) if self.tb else 0, autohide()
+        return rect(self.tb), rect(self.tray), rect(self.tasks), (u32.GetDpiForWindow(self.tb) if self.tb else 0), \
+            autohide(), left_aligned()
 
-    def _desc(self, g=None):
-        g = g or self.geo
-        if not g:
-            return "no taskbar"
-        tb, tray, tasks, dpi, ah = g
-        return (f"taskbar {tb} tray.l {tray and tray[0]} tasks {tasks and (tasks[0], tasks[2])} "
-                f"dpi {dpi} autohide {ah}")
+    def _compute(self, g):
+        tb, tray, tasks, dpi, ah, left = g
+        sc = (dpi or 96) / 96
+        out = {"dark": taskbar_dark(), "sc": sc}
+        if not tb or not tray or tray[0] <= tb[0]:  # explorer 刚重启时托盘的位置还是 0
+            return dict(out, ok=False, reason="no_taskbar")
+        if ah:
+            return dict(out, ok=False, reason="autohide")
+        mon, _ = monitor(self.tb)
+        if tb[2] - tb[0] < tb[3] - tb[1] or tb[3] < mon[3]:  # 竖着放、在屏幕上方（ExplorerPatcher 之类）
+            return dict(out, ok=False, reason="position")
+        gap = round(self.gap * sc)
+        end = task_right(tb, tasks, sc, left)
+        room = (tray[0] - gap - ((end + gap) if end is not None else tb[0])) / sc
+        return dict(out, ok=True, room=int(room), height=round((tb[3] - tb[1]) / sc))
+
+    def _update(self, g, why):
+        self.geo = g
+        info = self._compute(g)
+        if info != self.info:
+            old, self.info = self.info, info
+            if (old.get("ok"), old.get("reason"), old.get("dark")) != (info.get("ok"), info.get("reason"), info.get("dark")):
+                self.log(f"taskbar: {why}: {info}")
+            try:
+                self.on_change(info)
+            except Exception:
+                self.err("taskbar on_change")
+        self.place()
 
     def _refind(self, why):
         self.tb, self.tray, self.tasks = find()
-        if self.how == "owner" and self.tb:
+        if self.active:
+            self._own()
+        self._update(self._geometry(), why)
+
+    def _own(self):
+        if self.tb:
             u32.SetWindowLongPtrW(self.hwnd, GWLP_HWNDPARENT, self.tb)
             u32.SetWindowPos(self.hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE)  # 换 owner 不会改层级
-        self.geo = self._geometry()
-        self.log(f"taskbar: {why} ({self.how}) {self._desc()}")
-        self.place()
 
     def place(self):
-        """右边对着托盘左缘留 GAP，底边让收起的胶囊在任务栏里上下居中（展开时向上长）。只挪位置，不改大小、不动层级。"""
-        g = self.geo
-        if not g or not g[0] or not g[1]:
-            return
-        tb, tray, tasks = g[0], g[1], g[2]
-        w = rect(self.hwnd)
-        if not w:
-            return
-        sc = (u32.GetDpiForWindow(self.hwnd) or 96) / 96
-        gap = round(GAP * sc)
-        x = tray[0] - gap - (w[2] - w[0])
-        y = tb[3] - round((tb[3] - tb[1] - PILL_H * sc) / 2) - (w[3] - w[1])
-        if (x, y) != (w[0], w[1]):
-            u32.SetWindowPos(self.hwnd, None, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE)
-        end = task_right(tb, tasks)
-        tight = end is not None and x < end + gap
-        if tight != self.no_room:
-            self.no_room = tight
-            self.log(f"taskbar: {'no room' if tight else 'room again'}: widget x {x}, task buttons end at {end}")
+        """右边对着托盘左缘留间距，底边让收起的条在任务栏里上下居中（展开时卡片向上长）。只挪位置，不改大小、不动层级。"""
+        with self.lock:
+            if not self.active or not self.info.get("ok"):
+                return
+            tb, tray = self.geo[0], self.geo[1]
+            w = rect(self.hwnd)
+            if not w:
+                return
+            sc = (u32.GetDpiForWindow(self.hwnd) or 96) / 96
+            x = tray[0] - round(self.gap * sc) - (w[2] - w[0])
+            y = tb[3] - max(0, round((tb[3] - tb[1] - STRIP_H * sc) / 2)) - (w[3] - w[1])
+            if (x, y) != (w[0], w[1]):
+                u32.SetWindowPos(self.hwnd, None, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE)
 
     def _watch_geo(self):
         tb = u32.FindWindowW("Shell_TrayWnd", None)
@@ -184,58 +234,31 @@ class Keeper:
             return
         g = self._geometry()
         if g != self.geo:
-            old, self.geo = self.geo, g
-            self.log(f"taskbar: changed {self._desc(old)} -> {self._desc()}")
-        self.place()  # 拖走了、展开 / 收起后位置偏了，都摆回来
+            self._update(g, "changed")
+        else:
+            self.place()  # 拖走了、展开 / 收起后位置偏了，都摆回来
 
     # ---- 层级
-    def check(self, src):
-        if not self.tb or not u32.IsWindow(self.tb) or not u32.IsWindowVisible(self.hwnd):  # 全屏时窗口被藏起来了
+    def _check(self):
+        if not self.active or not self.tb or not u32.IsWindow(self.tb) or not u32.IsWindowVisible(self.hwnd):
+            return  # 全屏时窗口被藏起来了
+        if above(self.hwnd, self.tb):
+            if self.covered_at is not None:
+                self.log(f"taskbar: was covered for {int((time.time() - self.covered_at) * 1000)} ms")
+                self.covered_at = None
             return
-        covered = not above(self.hwnd, self.tb)
-        now = time.time()
-        if covered and self.covered_at is None:
-            self.covered_at, self.covered_src = now, src
-            self.stats["covered"] += 1
-        if covered:
-            u32.SetWindowPos(self.hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE)
-            covered = not above(self.hwnd, self.tb)
-        if not covered and self.covered_at is not None:
-            ms = int((now - self.covered_at) * 1000)
-            self.stats["fixed_" + src] += 1
-            self.stats["max_ms"] = max(self.stats["max_ms"], ms)
-            self.log(f"taskbar: covered {ms} ms (seen by {self.covered_src}, fixed by {src}) {self.stats}")
-            self.covered_at = None
-
-    def _hook(self):
-        def on_event(hook, event, hwnd, obj, child, thread, ms):
-            self.wake.set()
-        self._proc = WINEVENTPROC(on_event)
-        h = u32.SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, None, self._proc,
-                                0, 0, 0x0000 | 0x0002)  # WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS
-        if not h:
-            self.log(f"taskbar: SetWinEventHook failed {ctypes.GetLastError()}")
-            return
-        msg = wintypes.MSG()
-        while u32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
-            u32.TranslateMessage(ctypes.byref(msg))
-            u32.DispatchMessageW(ctypes.byref(msg))
+        if self.covered_at is None:
+            self.covered_at = time.time()
+        u32.SetWindowPos(self.hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE)
 
     def _run(self):
         next_geo = 0.0
-        while not self.stop.is_set():
-            woke = self.wake.wait(POLL)
-            self.wake.clear()
+        while not self.stop.wait(POLL):
             try:
-                if woke:
-                    t0 = time.time()
-                    for d in BURST:
-                        time.sleep(max(0.0, t0 + d - time.time()))
-                        self.check("event")
-                else:
-                    self.check("poll")
-                if time.time() >= next_geo:
-                    next_geo = time.time() + 1
-                    self._watch_geo()
+                with self.lock:
+                    self._check()
+                    if time.time() >= next_geo:
+                        next_geo = time.time() + 1
+                        self._watch_geo()
             except Exception:
                 self.err("taskbar keeper")

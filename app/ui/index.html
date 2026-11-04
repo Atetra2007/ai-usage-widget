@@ -144,7 +144,7 @@ body.s-acrylic.lt{--ink:rgba(0,0,0,.894);--ink2:rgba(0,0,0,.62);--ink3:rgba(0,0,
   --ctl:rgba(255,255,255,.7);--ctlh:rgba(249,249,249,.5);--ctle:rgba(0,0,0,.0578);--ctleb:rgba(0,0,0,.1622);
   --strip:rgba(255,255,255,.4);--warnbg:#FFF4CE;--badbg:#FDE7E9;--onstate:#fff;--tint:252,252,252;--tinta:0;--luma:.85}
 body.s-acrylic #app,body.s-acrylic.open #app{border-radius:8px}
-body.s-acrylic #app{background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 .05 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
+body.s-acrylic #app,body.s-acrylic.m-tb .card,body.s-acrylic.m-tr .card{background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 .05 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
   linear-gradient(rgba(var(--tint),var(--tinta)),rgba(var(--tint),var(--tinta))),linear-gradient(rgba(var(--tint),var(--luma)),rgba(var(--tint),var(--luma))),
   var(--wp,none) var(--wpx,0) var(--wpy,0)/var(--wpw,100%) var(--wph,100%) var(--wpr,no-repeat),var(--wpc,rgb(var(--tint)));
   background-blend-mode:normal,normal,luminosity,normal}
@@ -196,6 +196,64 @@ body.s-acrylic .seg button.on{color:var(--ink);background:var(--ctl);box-shadow:
 body.s-acrylic .tools .seg button.on{box-shadow:none;background:var(--hover)}
 body.s-acrylic .badge{color:var(--onacc);background:var(--accent)}
 body.s-acrylic #tip{border-radius:4px;-webkit-backdrop-filter:none;backdrop-filter:none;padding:5px 8px 6px;font-size:11px}
+/* 任务栏模式（body.m-tb）：窗口里平时只有任务栏上那条（#strip），点开时卡片在它上方，像系统的音量 / 日历面板那样离任务栏 12 px。
+   仅托盘模式（body.m-tr）：卡片收起时窗口在屏幕外，点托盘图标时只显示卡片。条的文字跟任务栏的深浅色走（body.m-tbl 是浅色任务栏），不跟卡片样式。
+   #tbm 是看不见的量尺：三种样式都排一遍，量出宽度告诉 Python，放不下时它决定换环形还是退到托盘。
+   类名都带 m- 前缀：.tr 已经是进度条的轨道，body 撞上它会变成 3 px 高，整张卡片被 overflow:hidden 裁掉。 */
+body.m-tb #pill,body.m-tr #pill{display:none}
+body.m-tb #app,body.m-tr #app,body.s-acrylic.m-tb #app,body.s-acrylic.m-tr #app{display:flex;width:max-content;flex-direction:column;align-items:stretch;background:none;border:0;border-radius:0}
+body.m-tb.open #app,body.m-tr.open #app{width:max(300px,var(--sw,0px))}
+body.m-tb .card,body.m-tr .card{background:var(--panel);border:1px solid var(--edge);border-radius:8px;padding-top:4px}
+body.m-tb.open .card{margin-bottom:16px}
+body.m-tb #vMain,body.m-tr #vMain,body.m-tb #vSet,body.m-tr #vSet{max-height:var(--maxh,none);overflow-y:auto;overflow-x:hidden;scrollbar-width:none}
+.sec.flash{animation:secflash .9s ease}
+@keyframes secflash{30%{background:var(--hover)}}
+.ks{display:flex;align-items:center;height:40px;padding:0 10px;border-radius:4px;white-space:nowrap;text-shadow:none;color:var(--ink);
+  --ink:#fff;--ink2:rgba(255,255,255,.72);--ink3:rgba(255,255,255,.46);--track:rgba(255,255,255,.17);--bar:rgba(255,255,255,.66);
+  --ok:#55DBA0;--warn:#FFC24D;--bad:#FF8070;--hover:rgba(255,255,255,.075)}
+body.m-tbl .ks{--ink:#141414;--ink2:rgba(0,0,0,.64);--ink3:rgba(0,0,0,.46);--track:rgba(0,0,0,.13);--bar:rgba(0,0,0,.52);
+  --ok:#1E8F5B;--warn:#B07205;--bad:#C93E2E;--hover:rgba(0,0,0,.05)}
+#strip{display:none}
+body.m-tb #strip{display:flex;align-self:flex-end}
+body.m-tb #strip:hover,body.m-tb.open #strip{background:var(--hover)}
+#tbm{position:absolute;left:0;top:0;visibility:hidden;pointer-events:none}
+.ks.stack{gap:14px}.ks.row{gap:12px}.ks.ring{gap:6px;padding:0 8px}
+.ks .sm{min-width:70px;display:flex;flex-direction:column;gap:6px}
+.ks .r1{display:flex;align-items:center;gap:5px;font-size:11px;line-height:14px;color:var(--ink2)}
+.ks .r1 b{margin-left:auto;padding-left:6px;font-size:13px;font-weight:600;color:var(--ink)}
+.ks b small{font-size:10px;font-weight:400;color:var(--ink3);margin-left:2px}
+.ks b.warn{color:var(--warn)}.ks b.bad{color:var(--bad)}
+.ks b.stt{font-weight:400;font-size:11px;color:var(--warn)}.ks b.off{font-weight:400;font-size:11px;color:var(--ink3)}
+.ks .r2{height:8px;display:flex;align-items:center}
+.kbar{flex:1;height:3px;border-radius:2px;background:var(--track);position:relative}
+.kbar i{position:absolute;left:0;top:0;bottom:0;border-radius:2px;background:var(--bar)}
+.kbar i.warn{background:var(--warn)}.kbar i.bad{background:var(--bad)}
+.kbar s{position:absolute;top:-2px;width:1.5px;height:7px;border-radius:1px;background:var(--ink3)}
+.kbar.ind{overflow:hidden}
+.kbar.ind i{width:36%;background:var(--warn);animation:kind 1.5s ease-in-out infinite}
+@keyframes kind{0%{left:-36%}100%{left:100%}}
+.kspk{display:block;flex:1;height:8px;overflow:visible}
+.kspk polyline{fill:none;stroke:var(--ok);stroke-width:1.4;vector-effect:non-scaling-stroke;stroke-linejoin:round}
+.kspk.idle polyline{stroke:var(--ink3)}
+.ks .r3{display:flex;flex-direction:column;font-size:10.5px;line-height:14px;color:var(--ink3);margin-left:-4px}
+.ks .kp{display:flex;align-items:center;gap:4px;font-size:11.5px;color:var(--ink2)}
+.ks .kp b{font-size:13px;font-weight:600;color:var(--ink);margin-left:1px}
+.ks .kp b.warn{color:var(--warn)}.ks .kp b.bad{color:var(--bad)}
+.ks .kp b.stt,.ks .kp b.off{font-weight:400;font-size:11px}.ks .kp b.stt{color:var(--warn)}.ks .kp b.off{color:var(--ink3)}
+.ks .kr{display:flex;flex-direction:column;align-items:center;width:36px}
+.ks .kr svg{width:24px;height:24px;display:block}
+.ks .kr .rt{fill:none;stroke:var(--track);stroke-width:2.5}
+.ks .kr .ra{fill:none;stroke:var(--ok);stroke-width:2.5;stroke-linecap:round}
+.ks .kr .ra.warn,.ks .kr .ra.busy{stroke:var(--warn)}.ks .kr .ra.bad{stroke:var(--bad)}
+.ks .kr text{font:600 9px "Segoe UI Variable Text","Segoe UI",sans-serif;fill:var(--ink)}
+.ks .kr small{font-size:9px;line-height:11px;color:var(--ink2)}
+.ks .kr .rv{font-size:12px;font-weight:600;line-height:24px}
+.ks .kr .rv.stt{font-size:10px;font-weight:400;color:var(--warn)}
+.swp{font-size:9px;line-height:12px;padding:0 3px;border-radius:3px;background:color-mix(in srgb,var(--ok) 22%,transparent);color:var(--ok)}
+.ks [data-k].flash{animation:kflash .4s ease 4}
+@keyframes kflash{50%{opacity:.25}}
+@media (prefers-reduced-motion:reduce){.kbar.ind i,.ks [data-k].flash,.sec.flash{animation:none}}
+.note{font-size:11px;color:var(--ink3);margin:2px 0 4px;line-height:1.5;white-space:normal}
 </style>
 </head>
 <body class="s-smoke">
@@ -233,6 +291,12 @@ body.s-acrylic #tip{border-radius:4px;-webkit-backdrop-filter:none;backdrop-filt
     <div class="set hide" id="vSet">
       <h4 data-t="show_what"></h4>
       <div id="srcRows"></div>
+      <h4 data-t="h_display"></h4>
+      <div class="opt"><span data-t="opt_display"></span><span class="seg" id="dispSeg"><button data-v="desktop" data-t="d_desktop"></button><button data-v="taskbar" data-t="d_taskbar"></button><button data-v="tray" data-t="d_tray"></button></span></div>
+      <div class="opt tbo"><span data-t="opt_tbstyle"></span><span class="seg" id="tbsSeg"><button data-v="stack" data-t="tbs_stack"></button><button data-v="row" data-t="tbs_row"></button><button data-v="ring" data-t="tbs_ring"></button></span></div>
+      <div class="opt tbo"><span data-t="opt_tbopen"></span><span class="seg" id="tboSeg"><button data-v="click" data-t="tbo_click"></button><button data-v="hover" data-t="tbo_hover"></button></span></div>
+      <div class="opt" id="trayRow"><span data-t="opt_tray"></span><span class="sw" id="oTray"></span></div>
+      <p class="note hide" id="dispNote"></p>
       <h4 data-t="options"></h4>
       <div class="opt"><span data-t="opt_style"></span><span class="seg" id="seg"><button data-s="smoke" data-t="st_smoke"></button><button data-s="frost" data-t="st_frost"></button><button data-s="clear" data-t="st_clear"></button><button data-s="acrylic" data-t="st_acrylic"></button></span></div>
       <div class="opt"><span data-t="opt_refresh"></span><span class="sw" id="oRefresh"></span></div>
@@ -241,7 +305,7 @@ body.s-acrylic #tip{border-radius:4px;-webkit-backdrop-filter:none;backdrop-filt
       <div class="opt hide" id="swAddRow"><span data-t="sw_add_hint"></span><button class="pri" id="bSwAdd" data-t="sw_add"></button></div>
       <div class="opt"><span data-t="opt_autostart"></span><span class="sw" id="oAuto"></span></div>
       <div class="opt"><span data-t="opt_fullscreen"></span><span class="sw" id="oFull"></span></div>
-      <div class="opt"><span data-t="opt_margin"></span><span class="step"><button id="mMinus">−</button><span id="mVal"></span><button id="mPlus">+</button></span></div>
+      <div class="opt" id="marginRow"><span data-t="opt_margin"></span><span class="step"><button id="mMinus">−</button><span id="mVal"></span><button id="mPlus">+</button></span></div>
       <div class="opt"><span data-t="opt_lang"></span><span class="seg" id="langSeg"><button data-l="auto" data-t="lang_auto"></button><button data-l="zh">中文</button><button data-l="en">English</button></span></div>
       <div class="foot"><a id="dataDir"></a><button class="pri" id="bDone" data-t="done"></button></div>
     </div>
@@ -250,8 +314,10 @@ body.s-acrylic #tip{border-radius:4px;-webkit-backdrop-filter:none;backdrop-filt
       <div class="seg"><button id="bPin"></button><button id="bRef" data-t="refresh"></button><button id="bQuit" data-t="quit"></button></div>
     </div>
   </div>
+  <div class="ks" id="strip"></div>
   <div id="tip"></div>
 </div>
+<div class="ks" id="tbm"></div>
 <script>
 const $=id=>document.getElementById(id);
 const I18N={
@@ -276,6 +342,13 @@ zh:{setup_hint:'点这里设置',empty:'还没有选择要显示的内容。',op
  le_no_model:'LM Studio 里没找到 Flash-Next',le_server_down:'LM Studio 服务启动失败',le_no_lms:'找不到 lms 命令',le_auth:'LM Studio 开启了 API 鉴权',
  generating:'生成中',estimated:'生成中 · 估算',idle:'空闲',not_loaded:'未加载',no_logs:'没找到本地模型日志',vram:'显存 {0}/{1}G',
  a_out_local:'{0} 快用完了，简单任务交给本地',a_out_other:'{0} 快用完了，{1} 还剩 {2}%',a_out:'{0} 5 小时额度快用完了',a_fast:'{0} 偏快，预计 {1} 用完',a_week:'{0} 本周额度已用 {1}%',a_vram:'显存快满了，可能溢出变慢',
+ h_display:'显示位置',opt_display:'放在',d_desktop:'桌面',d_taskbar:'任务栏',d_tray:'托盘',opt_tbstyle:'任务栏样式',tbs_stack:'双行',tbs_row:'单行',tbs_ring:'环形',
+ opt_tbopen:'打开卡片',tbo_click:'点击',tbo_hover:'悬停',opt_tray:'同时显示托盘图标',
+ fb_no_room:'任务栏上放不下，暂时改用托盘图标，空出位置后会自动回到任务栏',fb_autohide:'任务栏设成了自动隐藏，改用托盘图标',fb_position:'任务栏不在屏幕底部，改用托盘图标',fb_no_taskbar:'没找到任务栏，改用托盘图标',
+ tray_note:'新图标可能收在任务栏右边的「^」里，拖到任务栏上就能一直看到',
+ k_local:'本地',k_loading:'加载中',k_unloading:'卸载中',k_off:'未加载',sw_switching:'切换中',
+ tip_alt:'{0} 还剩 {1}%',tip_alt_menu:'{0} 还剩 {1}%，右键可以切过去',
+ n_switched:'已切换到 {0}',n_switch_failed:'切号没有成功',n_loaded:'{0} 已加载',n_unloaded:'本地模型已卸载',n_lm_failed:'本地模型操作失败',
  m:'{0}分钟',wk:['周日','周一','周二','周三','周四','周五','周六']},
 en:{setup_hint:'Click to set up',empty:'Nothing selected to show yet.',open_settings:'Open settings',show_what:'Show',options:'Options',
  opt_refresh:'Auto-refresh expired Claude token',opt_codex_live:'Live Codex usage (all accounts)',opt_autostart:'Start with Windows',opt_fullscreen:'Hide over fullscreen apps',opt_margin:'Snap margin',opt_lang:'Language',opt_style:'Style',lang_auto:'System',
@@ -298,9 +371,18 @@ en:{setup_hint:'Click to set up',empty:'Nothing selected to show yet.',open_sett
  le_no_model:'Flash-Next not found in LM Studio',le_server_down:'LM Studio server did not start',le_no_lms:'lms command not found',le_auth:'LM Studio API auth is on',
  generating:'generating',estimated:'generating · est.',idle:'idle',not_loaded:'not loaded',no_logs:'no local model logs found',vram:'VRAM {0}/{1}G',
  a_out_local:'{0} is almost out — use the local model for simple tasks',a_out_other:'{0} is almost out — {1} has {2}% left',a_out:'{0} 5-hour limit almost used up',a_fast:'{0} is burning fast — out by {1}',a_week:'{0} weekly usage at {1}%',a_vram:'VRAM almost full — may slow down',
+ h_display:'Where to show',opt_display:'Show on',d_desktop:'Desktop',d_taskbar:'Taskbar',d_tray:'Tray',opt_tbstyle:'Taskbar style',tbs_stack:'Two lines',tbs_row:'One line',tbs_ring:'Rings',
+ opt_tbopen:'Open card',tbo_click:'Click',tbo_hover:'Hover',opt_tray:'Also show tray icons',
+ fb_no_room:'Not enough room on the taskbar, using tray icons for now; it moves back when there is room',fb_autohide:'The taskbar auto-hides, using tray icons',fb_position:'The taskbar is not at the bottom of the screen, using tray icons',fb_no_taskbar:'Taskbar not found, using tray icons',
+ tray_note:'New icons may be hidden under ^ at the right of the taskbar; drag them onto the taskbar to keep them visible',
+ k_local:'Local',k_loading:'Loading',k_unloading:'Unloading',k_off:'off',sw_switching:'switching',
+ tip_alt:'{0} has {1}% left',tip_alt_menu:'{0} has {1}% left, right-click to switch',
+ n_switched:'Switched to {0}',n_switch_failed:'Switch failed',n_loaded:'{0} loaded',n_unloaded:'Local model unloaded',n_lm_failed:'Local model action failed',
  m:'{0}m',wk:['Sun','Mon','Tue','Wed','Thu','Fri','Sat']}};
 let LANG='zh',S=null,SETDATA=null,view='main';
-let pinned=false,open=false,timer=null,openTimer=null,lastH='',mode='popup',hover=false,dragging=false,downAt=null;
+let pinned=false,open=false,openTimer=null,lastH='',mode='popup',hover=false,dragging=false,downAt=null,leftAt=0;
+// 显示位置（Python 的 Api._ui）：display 是实际的（任务栏放不下时会是 tray），want 是设置里选的
+let UI={display:'desktop',want:'desktop',style:'stack',open:'click'},uiKey='',openK=null,lmPrev=null,stripTip='',KS_NEED='',FLASH={},tbTipT=null,tbTipOn=false;
 function t(k,...a){let s=(I18N[LANG]||I18N.zh)[k];if(s==null)s=I18N.zh[k];if(s==null)return k;return typeof s==='string'?s.replace(/\{(\d)\}/g,(_,i)=>a[i]):s}
 function setLang(l){LANG=l==='auto'?((navigator.language||'').toLowerCase().startsWith('zh')?'zh':'en'):l;document.documentElement.lang=LANG==='zh'?'zh-CN':'en';
   document.querySelectorAll('[data-t]').forEach(e=>e.textContent=t(e.dataset.t));$('plT').dataset.tip=t('tip_today');setMode(mode,false);updPin();updSetBtn();
@@ -372,8 +454,10 @@ function switchBox(st){
 function swAdd(){if(!SW||!SW.enabled)return;swErr='';
   if(SW.running){swAsk={kind:'add'};if(S)render(S)}else swRun('codex_add',false)}
 async function swRun(name,...a){swBusy=true;swErr='';swAsk=null;if(S)render(S);
-  const r=await api(name,...a);swBusy=false;if(!r||!r.ok)swErr=(r&&r.error)||'failed';
-  await pullSw();if(S)render(S);setTimeout(pull,500)}
+  const r=await api(name,...a);swBusy=false;const ok=!!(r&&r.ok);if(!ok)swErr=(r&&r.error)||'failed';
+  await pullSw();if(S)render(S);setTimeout(pull,500);
+  if(name==='codex_switch'&&!open){const sl=SW&&SW.slots&&SW.slots.find(s=>s.id===a[0]);  // 从右键菜单切的，卡片关着
+    notify('codex',ok?t('n_switched',sl?sl.label:'Codex'):t('n_switch_failed'),ok?'':t('sw_e_'+swErr))}}
 $('xW').addEventListener('click',e=>{const b=e.target.closest('button');
   if(!b){const r=e.target.closest('.sg[data-id]');if(r){swOpen=swOpen===r.dataset.id?null:r.dataset.id;if(S)render(S)}return}  // 点账号行：展开 / 收起详情，同一时间只开一行
   if(swBusy)return;const a=b.dataset.a,id=b.dataset.id;
@@ -394,7 +478,7 @@ function spark(arr){
 function prettyModel(m){if(!m)return t('local_model');return m.replace(/-(UD-)?(I?Q\d.*|F16|BF16|MXFP4.*)$/i,'')}
 function updSetBtn(){const n=S&&(S.new||[]).length&&view!=='set';$('bSet').innerHTML=t(view==='set'?'back':'settings')+(n?'<span class="badge">'+t('new_badge')+'</span>':'')}
 function render(st){
-  if(!st||!st.ts)return;S=st;
+  if(!st||!st.ts)return;S=st;applyUI(st.ui);
   const en=st.enabled||{},alerts=[],keys=['claude','codex','local'];
   const on=keys.filter(k=>en[k]);
   ['C','X','L'].forEach((c,i)=>{$('p'+c).classList.toggle('hide',!en[keys[i]]);$('s'+c).classList.toggle('hide',!en[keys[i]])});
@@ -418,6 +502,11 @@ function render(st){
     $('lN').textContent=prettyModel(L.model);
     $('lD').className='dot '+(gen?'live':busy?'busy':(up?'ok':''));$('plD').className=$('lD').className;
     lmCtl(C);
+    if((lmPrev==='loading'||lmPrev==='unloading')&&cs&&!busy&&!open){  // 加载 / 卸载做完了，卡片关着：弹通知
+      if(C.error){const k='le_'+C.error;notify('local',t('n_lm_failed'),(I18N[LANG]||I18N.zh)[k]?t(k):C.error)}
+      else if(lmPrev==='loading')notify('local',t('n_loaded',prettyModel(short(C.key))||t('local_model')),C.last_load?t('lm_took',Math.round(C.last_load)):'');
+      else notify('local',t('n_unloaded'),'')}
+    lmPrev=cs;
     $('lV').innerHTML=(L.ok?Math.round(sp):'—')+'<small>tok/s</small>';$('plV').textContent=L.ok?Math.round(sp):'—';
     $('plT').textContent=L.ok?(single?t('today_short',fmt(L.today))+(L.model?' · '+prettyModel(L.model):''):fmt(L.today)):'';
     spark(L.timeline);
@@ -430,6 +519,7 @@ function render(st){
   const al=$('al');
   al.className='alert'+(alerts.some(a=>a[0]==='bad')?' bad':'')+(!alerts.length||view==='set'?' hide':'');
   al.innerHTML=alerts.map(a=>'<div>'+a[1]+'</div>').join('');
+  renderStrip(st,Q,alt);
   updSetBtn();fit();
 }
 const mmss=s=>{s=Math.max(0,Math.round(+s||0));return Math.floor(s/60)+':'+p2(s%60)};
@@ -448,10 +538,92 @@ function lmCtl(C){
   b.disabled=s==='loading'||s==='unloading';
   b.textContent=(s==='loaded'||s==='other'||s==='unloading')?t('lm_unload'):t('lm_load');
 }
-$('lCb').onclick=async()=>{const C=S&&S.lmctl;if(!C||C.state==='loading'||C.state==='unloading')return;
-  const unload=C.state==='loaded'||C.state==='other';
+async function runLocal(unload){const C=S&&S.lmctl;if(!C||C.state==='loading'||C.state==='unloading')return;
   C.state=unload?'unloading':'loading';C.elapsed=0;C.error=null;render(S);
-  const r=await api(unload?'local_unload':'local_load');if(r&&S){S.lmctl=r;render(S)}};
+  const r=await api(unload?'local_unload':'local_load');if(r&&S){S.lmctl=r;render(S)}}
+$('lCb').onclick=()=>{const C=S&&S.lmctl;if(C)runLocal(C.state==='loaded'||C.state==='other')};
+// ---- 任务栏上的条（body.m-tb）。三种样式用同一份数据；量尺 #tbm 把三种都排一遍，宽度告诉 Python（tb_need），由它决定放哪种
+function applyUI(u){if(!u)return;const b=document.body,prev=UI.display,k=JSON.stringify(u);if(k===uiKey)return;uiKey=k;UI=u;
+  b.classList.toggle('m-tb',u.display==='taskbar');b.classList.toggle('m-tr',u.display==='tray');b.classList.toggle('m-tbl',u.tb_dark===false);
+  if(u.maxh)b.style.setProperty('--maxh',u.maxh+'px');
+  if(u.display!=='desktop')b.classList.remove('up');
+  if(prev!==u.display){hideTbTip();lastH='';
+    if(open&&view==='set')requestAnimationFrame(async()=>{await fit();api('card',true)});  // 在设置里换了位置：卡片跟着搬过去，不收起
+    else if(open){pinned=false;updPin();setOpen(false)}
+    else requestAnimationFrame(fit)}
+  if(SETDATA){SETDATA.settings.display=u.want;renderSet()}}
+function stripItems(st,Q,alt){
+  const en=st.enabled||{},items=[];
+  for(const [k,nm] of [['claude','Claude'],['codex','Codex']]){if(!en[k])continue;const q=Q[k]||{};
+    const it={k,n:nm,v:q.txt||'—',p:q.w?q.w.used:0,pace:q.w?q.w.pace:null,lv:q.lv||(q.w?'ok':''),w:q.w,wk:q.wk};
+    if(k==='codex'&&swBusy){it.st=t('sw_switching');it.ind=true;it.lv='busy'}
+    else if(k==='codex'&&alt&&(q.lv==='warn'||q.lv==='bad'))it.badge=true;  // 另一个身份还有余量：只提示，不自动切
+    items.push(it)}
+  if(en.local){const L=st.local||{},C=st.lmctl,cs=C&&C.state,gen=!!L.generating,busy=cs==='loading'||cs==='unloading';
+    const up=C?(cs==='loaded'||cs==='other'):L.loaded;
+    const it={k:'local',local:true,n:t('k_local'),v:L.ok?String(Math.round(gen?(L.speed||0):0)):'—',lv:gen?'live':busy?'busy':(up?'ok':''),spk:L.timeline};
+    if(busy){it.n=t(cs==='loading'?'k_loading':'k_unloading');it.st=cs==='loading'?mmss(C.elapsed):'…';it.ind=true}
+    else if(C&&!up){it.off=true;it.v=t('k_off')}
+    items.push(it)}
+  return items}
+function kspark(arr){if(!arr||arr.length<2)return '<span class="kbar"></span>';const mx=Math.max(60,...arr)*1.1,n=arr.length-1,idle=Math.max(...arr)===0;
+  return '<svg class="kspk'+(idle?' idle':'')+'" viewBox="0 0 64 8" preserveAspectRatio="none"><polyline points="'+arr.map((v,i)=>(i/n*64).toFixed(1)+','+(7.5-v/mx*7).toFixed(1)).join(' ')+'"/></svg>'}
+function kbar(it){if(it.ind)return '<span class="kbar ind"><i></i></span>';if(it.off||!it.w)return '<span class="kbar"></span>';
+  return '<span class="kbar"><i class="'+(it.lv==='warn'||it.lv==='bad'?it.lv:'')+'" style="width:'+it.p+'%"></i>'+(it.pace!=null?'<s style="left:calc('+it.pace+'% - .75px)"></s>':'')+'</span>'}
+function kval(it,unit){const c=it.off?'off':it.st!=null?'stt':(it.lv==='warn'||it.lv==='bad'?it.lv:'');
+  return '<b class="'+c+'">'+esc(it.st!=null?it.st:it.v)+(unit&&it.local&&!it.off&&it.st==null&&it.v!=='—'?'<small>t/s</small>':'')+'</b>'}
+function kextra(it){if(it.local){const L=S.local||{};return '<span>'+esc(t('today_short',fmt(L.today)))+'</span><span>'+esc(prettyModel(L.model))+'</span>'}
+  if(!it.w)return '';return '<span>'+esc(it.w.reset_passed?t('window_reset'):t('reset_in',until(it.w.resets_at)))+'</span>'+(it.wk?'<span>'+esc(t('weekly',Math.round(it.wk.used)))+'</span>':'')}
+function stripHTML(s,items){
+  if(!items.length)return '<span class="kp"><span>'+esc(t('setup_hint'))+'</span></span>';
+  const dot=it=>'<span class="dot '+(it.lv||'')+'"></span>',sw=it=>it.badge?'<span class="swp">⇄</span>':'',fl=it=>(FLASH[it.k]||0)>Date.now()?' flash':'';
+  if(s==='row')return items.map(it=>'<span class="kp'+fl(it)+'" data-k="'+it.k+'">'+dot(it)+kval(it)+'<span>'+esc(it.local&&it.st==null&&!it.off?'tok/s':it.n)+'</span>'+sw(it)+'</span>').join('');
+  if(s==='ring')return items.map(it=>{
+    if(it.local)return '<span class="kr'+fl(it)+'" data-k="local"><b class="rv'+(it.st!=null?' stt':'')+'">'+esc(it.st!=null?it.st:it.off?'—':it.v)+'</b><small>'+esc(it.st!=null||it.off?it.n:'tok/s')+'</small></span>';
+    const lv=it.ind?'busy':(it.lv==='warn'||it.lv==='bad'?it.lv:''),p=it.ind?100:it.p;
+    return '<span class="kr'+fl(it)+'" data-k="'+it.k+'"><svg viewBox="0 0 24 24"><circle class="rt" cx="12" cy="12" r="10"/>'+(p>0?'<circle class="ra '+lv+'" cx="12" cy="12" r="10" stroke-dasharray="'+(p/100*62.83).toFixed(1)+' 62.83" transform="rotate(-90 12 12)"/>':'')+
+      '<text x="12" y="12.6" text-anchor="middle" dominant-baseline="middle">'+(it.w?Math.round(it.p):'—')+'</text></svg><small>'+esc(it.n)+(it.badge?' ⇄':'')+'</small></span>'}).join('');
+  const one=items.length===1?items[0]:null;
+  return items.map(it=>'<span class="sm'+fl(it)+'" data-k="'+it.k+'"><span class="r1">'+dot(it)+'<span>'+esc(it.n)+'</span>'+sw(it)+kval(it,true)+'</span><span class="r2">'+(it.local&&!it.ind&&!it.off?kspark(it.spk):kbar(it))+'</span></span>').join('')
+    +(one?'<span class="r3">'+kextra(one)+'</span>':'')}
+function stripTipText(items,alt){
+  return items.map(it=>{
+    if(it.local){const L=S.local||{};return prettyModel(L.model)+'  '+(it.st!=null?it.n+' '+it.st:it.off?t('not_loaded'):it.v+' tok/s · '+(L.generating?t('generating'):t('idle')))}
+    let s=it.n+(it.k==='codex'&&S.codex&&S.codex.account?' · '+S.codex.account:'')+'  '+it.v;
+    if(it.w)s+=' · '+(it.w.reset_passed?t('window_reset'):t('reset_in',until(it.w.resets_at)))+(it.wk?' · '+t('weekly',Math.round(it.wk.used)):'');
+    if(it.badge&&alt)s+='\n'+t(SW&&SW.enabled?'tip_alt_menu':'tip_alt',alt.label,alt.left);
+    return s}).join('\n')}
+function renderStrip(st,Q,alt){
+  if(UI.want!=='taskbar')return;  // 设置成任务栏时才用（放不下退到托盘时也要量，空间回来了才知道能不能回去）
+  const items=stripItems(st,Q,alt),el=$('strip'),html=stripHTML(UI.style,items);stripTip=stripTipText(items,alt);
+  if(el.dataset.h!==html){el.dataset.h=html;el.className='ks '+UI.style;el.innerHTML=html;
+    document.body.style.setProperty('--sw',Math.ceil(el.getBoundingClientRect().width)+'px')}
+  const m=$('tbm'),need={};
+  for(const s of ['stack','row','ring']){m.className='ks '+s;m.innerHTML=stripHTML(s,items);need[s]=Math.ceil((m.getBoundingClientRect().width+2)/8)*8}  // 按 8 px 取整，数字跳动时不来回换样式
+  m.innerHTML='';
+  const k=JSON.stringify(need);if(k!==KS_NEED){KS_NEED=k;api('tb_need',need)}}
+function hideTbTip(){clearTimeout(tbTipT);if(tbTipOn){tbTipOn=false;api('tb_tip','')}}
+$('strip').addEventListener('click',e=>{e.stopPropagation();hideTbTip();if(open){if(!pinned)setOpen(false)}else setOpen(true)});
+$('strip').addEventListener('mouseenter',()=>{if(open||UI.open==='hover')return;clearTimeout(tbTipT);
+  tbTipT=setTimeout(()=>{if(!open&&hover&&stripTip){tbTipOn=true;api('tb_tip',stripTip)}},600)});
+$('strip').addEventListener('mouseleave',hideTbTip);
+// 操作做完时卡片是关着的：托盘图标弹通知；没有托盘图标就在条上对应那一栏闪几下
+function notify(k,title,body){api('notify',k,title,body||'').then(ok=>{if(!ok){FLASH[k]=Date.now()+1700;if(S)render(S)}})}
+// ---- 托盘图标和右键菜单（tray.py）调进来的入口
+window.trayOpen=async(k,force)=>{
+  if(open&&!force&&openK===k){pinned=false;updPin();setOpen(false);return}  // 再点一次同一个图标：收起
+  openK=k;if(k==='set'){openSettings();return}
+  if(view==='set')showView('main');
+  if(!open)await setOpen(true);focusSec(k)};
+function focusSec(k){const el=$({claude:'sC',codex:'sX',local:'sL'}[k]);if(!el||el.classList.contains('hide'))return;
+  // 只在卡片自己能滚的时候滚它。不能用 scrollIntoView：窗口还没长大时它会把整页滚上去，卡片就跑到窗口外面了
+  const box=$('vMain');if(box.scrollHeight>box.clientHeight)box.scrollTop=Math.max(0,el.offsetTop-box.offsetTop-8);
+  el.classList.remove('flash');void el.offsetWidth;el.classList.add('flash')}
+window.menuSwitch=async id=>{await pullSw();if(!SW||!SW.enabled||swBusy)return;swErr='';
+  if(SW.running){swAsk={kind:'go',id};await window.trayOpen('codex',true);if(S)render(S)}  // 要关 Codex：在卡片里确认，和点「切换」一样
+  else swRun('codex_switch',id,false)};
+window.menuLocal=kind=>runLocal(kind==='unload');
+document.addEventListener('contextmenu',e=>{e.preventDefault();hideTip();hideTbTip();api('context_menu')});
 const SRC=[['claude','src_claude'],['codex','src_codex'],['local','src_local'],['gpu','src_gpu']];
 function detText(k,d){d=d||{status:'missing'};if(k==='local'&&d.status==='ok')return t('d_local_ok',(d.sources||[]).map(x=>x.name).join(' / '));return t('d_'+k+'_'+d.status)}
 function renderSet(){
@@ -464,6 +636,13 @@ function renderSet(){
     saveSet({sources:{[r.dataset.k]:!r.classList.contains('on')}})});
   $('oRefresh').classList.toggle('on',!!st.claude_refresh);$('oCodex').classList.toggle('on',st.codex_live!==false);$('oSwitch').classList.toggle('on',!!st.codex_switch);$('swAddRow').classList.toggle('hide',!st.codex_switch);$('oFull').classList.toggle('on',!!st.hide_on_fullscreen);$('oAuto').classList.toggle('on',!!D.autostart);
   $('mVal').textContent=(st.snap_margin??8)+'px';
+  const disp=st.display||'desktop',seg=(id,v)=>document.querySelectorAll('#'+id+' button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
+  seg('dispSeg',disp);seg('tbsSeg',st.taskbar_style||'stack');seg('tboSeg',st.taskbar_open||'click');
+  document.querySelectorAll('#vSet .tbo').forEach(r=>r.classList.toggle('hide',disp!=='taskbar'));
+  $('trayRow').classList.toggle('hide',disp==='tray');$('oTray').classList.toggle('on',!!st.tray_icon);
+  $('marginRow').classList.toggle('hide',disp!=='desktop');
+  const note=UI.want===disp&&UI.fallback?t('fb_'+UI.fallback):(disp==='tray'||st.tray_icon)?t('tray_note'):'';  // 退到托盘的原因，或者提醒图标可能收在「^」里
+  $('dispNote').textContent=note;$('dispNote').classList.toggle('hide',!note);
   document.querySelectorAll('#langSeg button').forEach(b=>b.classList.toggle('on',b.dataset.l===(st.lang||'auto')));
   $('dataDir').textContent=t('data_dir')+' · v'+(D.version||'');
   requestAnimationFrame(fit);
@@ -487,14 +666,26 @@ $('oCodex').onclick=()=>saveSet({codex_live:!$('oCodex').classList.contains('on'
 $('oSwitch').onclick=async()=>{await saveSet({codex_switch:!$('oSwitch').classList.contains('on')});pullSw()};
 $('bSwAdd').onclick=async()=>{closeSet();pinned=false;updPin();await pullSw();swAdd()};  // 回到主界面，确认和提示都在切换列表下面
 $('oFull').onclick=()=>saveSet({hide_on_fullscreen:!$('oFull').classList.contains('on')});
+document.querySelectorAll('#dispSeg button').forEach(b=>b.onclick=()=>saveSet({display:b.dataset.v}));
+document.querySelectorAll('#tbsSeg button').forEach(b=>b.onclick=()=>saveSet({taskbar_style:b.dataset.v}));
+document.querySelectorAll('#tboSeg button').forEach(b=>b.onclick=()=>saveSet({taskbar_open:b.dataset.v}));
+$('oTray').onclick=()=>saveSet({tray_icon:!$('oTray').classList.contains('on')});
 $('oAuto').onclick=async()=>{const want=!$('oAuto').classList.contains('on');$('oAuto').classList.toggle('on',want);const r=await api('set_autostart',want);if(SETDATA){SETDATA.autostart=!!r;renderSet()}};
 $('mMinus').onclick=()=>saveSet({snap_margin:Math.max(0,((SETDATA&&SETDATA.settings.snap_margin)??8)-2)});
 $('mPlus').onclick=()=>saveSet({snap_margin:Math.min(40,((SETDATA&&SETDATA.settings.snap_margin)??8)+2)});
 document.querySelectorAll('#langSeg button').forEach(b=>b.onclick=()=>{saveSet({lang:b.dataset.l});setLang(b.dataset.l)});
 $('dataDir').onclick=()=>api('open_data_dir');
-function fit(){const r=$('app').getBoundingClientRect();const k=Math.ceil(r.width)+'x'+Math.ceil(r.height);if(k!==lastH&&window.pywebview&&pywebview.api){lastH=k;pywebview.api.fit(Math.ceil(r.width),Math.ceil(r.height)).then(bdApply,()=>{})}}
-async function setOpen(v){if(open===v)return;open=v;if(v){pullSw();const i=await api('init');if(i)document.body.classList.toggle('up',!!i.up)}
-  else{hideTip();if(view==='set')showView('main');if(swOpen){swOpen=null;if(S)render(S)}}document.body.classList.toggle('open',v);if(tipEl&&$('tip').classList.contains('on'))placeTip();requestAnimationFrame(fit)}
+function fit(){if(document.body.classList.contains('m-tr')&&!open)return Promise.resolve();  // 仅托盘模式下卡片收起时窗口在屏幕外
+  if(scrollX||scrollY)scrollTo(0,0);  // 窗口就是内容那么大，整页不该有滚动
+  const r=$('app').getBoundingClientRect();const k=Math.ceil(r.width)+'x'+Math.ceil(r.height);
+  if(k!==lastH&&window.pywebview&&pywebview.api){lastH=k;return pywebview.api.fit(Math.ceil(r.width),Math.ceil(r.height)).then(bdApply,()=>{})}
+  return Promise.resolve()}
+async function setOpen(v){if(open===v)return;open=v;
+  if(v){hideTbTip();if(!hover)leftAt=Date.now()+1500;pullSw();  // 点开（不是悬停开）的：鼠标一直没进来也给 4 秒
+    if(UI.display==='desktop'){const i=await api('init');if(i)document.body.classList.toggle('up',!!i.up)}}
+  else{hideTip();if(view==='set')showView('main');if(swOpen){swOpen=null;if(S)render(S)}}
+  document.body.classList.toggle('open',v);if(tipEl&&$('tip').classList.contains('on'))placeTip();
+  requestAnimationFrame(async()=>{await fit();api('card',v)})}  // 窗口先按新大小摆好，仅托盘模式下再显示 / 藏起来
 // 提示浮窗（代替系统 title 黑框）：内容写在 data-tip 里。只画在现有窗口内，不改窗口大小（每次改大小 WebView 都会闪一帧）
 let tipEl=null,tipT=null,tipOff=false;
 function placeTip(){const tip=$('tip'),app=$('app').getBoundingClientRect(),a=(tipEl.closest('#pill')||tipEl).getBoundingClientRect(),x=tipEl.getBoundingClientRect().left,W=app.width,H=app.height;
@@ -518,9 +709,13 @@ document.addEventListener('mouseleave',hideTip);
 window.addEventListener('mousedown',hideTip,true);
 function updPin(){$('bPin').textContent=t(pinned?'unpin':'pin');$('bPin').classList.toggle('on',pinned);iconTips()}
 function iconTips(){const on=document.body.classList.contains('s-acrylic');for(const id of ['bPin','bRef','bQuit'])$(id).dataset.tip=on?$(id).textContent:''}  // 亚克力下这三个只有图标
-function scheduleOpen(){clearTimeout(openTimer);if(mode==='popup'&&!dragging&&!open)openTimer=setTimeout(()=>{if(hover&&!dragging)setOpen(true)},280)}
-document.body.addEventListener('mouseenter',()=>{hover=true;clearTimeout(timer);scheduleOpen()});
-document.body.addEventListener('mouseleave',()=>{hover=false;clearTimeout(openTimer);if(pinned||!open)return;clearTimeout(timer);timer=setTimeout(()=>setOpen(false),2500)});
+function scheduleOpen(){clearTimeout(openTimer);const can=UI.display==='taskbar'?UI.open==='hover':UI.display==='desktop'&&mode==='popup';
+  if(can&&!dragging&&!open)openTimer=setTimeout(()=>{if(hover&&!dragging)setOpen(true)},280)}
+document.body.addEventListener('mouseenter',()=>{hover=true;scheduleOpen()});
+document.body.addEventListener('mouseleave',()=>{hover=false;clearTimeout(openTimer);leftAt=Date.now()});
+// 鼠标离开 2.5 秒后收起；固定了、正在切号 / 等确认、模型加载中时不收
+function keepOpen(){const C=S&&S.lmctl;return pinned||swBusy||!!swAsk||!!(C&&(C.state==='loading'||C.state==='unloading'))}
+setInterval(()=>{if(open&&!hover&&!keepOpen()&&Date.now()-leftAt>2500)setOpen(false)},300);
 $('pill').addEventListener('mousedown',e=>{if(e.button!==0)return;dragging=true;downAt=[e.screenX,e.screenY];clearTimeout(openTimer);BD.follow=!!BD.base});
 // 拖动时 pywebview 让窗口跟着鼠标走，窗口位移就是鼠标位移：亚克力的底图先按这个反着挪，松手吸附后由 Python 给准确位置
 window.addEventListener('mousemove',e=>{if(dragging&&downAt&&BD.follow)bdPlace(e.screenX-downAt[0],e.screenY-downAt[1])});
@@ -548,7 +743,8 @@ function bdApply(r){if(!r)return;const b=document.body,s=b.style;
   if('color' in r)s.setProperty('--wpc',r.color||'');
   if('repeat' in r)s.setProperty('--wpr',r.repeat?'repeat':'no-repeat');
   if(r.rect){const k=devicePixelRatio||1;BD.base=r.rect.map(v=>v/k);BD.follow=false;bdPlace(0,0)}}
-function bdPlace(dx,dy){if(!BD.base)return;const s=document.body.style,[x,y,w,h]=BD.base,c=$('app').clientLeft;  // 背景从边框里面算起
+function bdPlace(dx,dy){if(!BD.base)return;const s=document.body.style,[x,y,w,h]=BD.base,b=document.body.classList;
+  const c=(b.contains('m-tb')||b.contains('m-tr')?$('card'):$('app')).clientLeft;  // 背景从边框里面算起；任务栏 / 托盘模式下底图贴在卡片上
   s.setProperty('--wpx',(x-dx-c)+'px');s.setProperty('--wpy',(y-dy-c)+'px');s.setProperty('--wpw',w+'px');s.setProperty('--wph',h+'px')}
 async function bdSync(){if(!document.body.classList.contains('s-acrylic')||dragging)return;const r=await api('backdrop',BD.ver);
   if(r)bdApply(r);else document.body.classList.toggle('lt',matchMedia('(prefers-color-scheme: light)').matches)}  // 没有 Python（浏览器里看）就跟浏览器
@@ -570,7 +766,8 @@ setInterval(()=>{if(open&&!swBusy)pullSw()},3000);
 // 开机时 Python 那边可能还很忙，init 偶尔拿不到；拿不到就重试，否则会一直停在默认样式
 window.addEventListener('pywebviewready',async()=>{let i=null;
   for(let n=0;n<30&&!i;n++){i=await api('init');if(!i)await new Promise(r=>setTimeout(r,1000))}
-  if(i){bdApply({dark:!!i.dark,accent:i.accent});setStyle(i.style||'smoke',false);setMode(i.mode||'popup',false);setLang(i.lang||'auto');document.body.classList.toggle('up',!!i.up);
+  if(i){applyUI(i.ui);bdApply({dark:!!i.dark,accent:i.accent});setStyle(i.style||'smoke',false);setMode(i.mode||'popup',false);setLang(i.lang||'auto');
+    document.body.classList.toggle('up',!!i.up&&UI.display==='desktop');
     if(i.first_run)openSettings()}
   pull();setTimeout(()=>api('snap'),1500)});
 pull();
