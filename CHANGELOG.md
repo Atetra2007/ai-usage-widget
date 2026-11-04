@@ -3,7 +3,7 @@
 每个版本的说明会自动出现在 GitHub Release 页面上。
 Each section below becomes the notes of the matching GitHub release.
 
-## 未发布 · Unreleased
+## v1.2.2 — 2026-11-04
 
 **修复**
 
