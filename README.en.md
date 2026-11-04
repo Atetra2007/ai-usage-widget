@@ -7,26 +7,40 @@
 
 English | [中文](README.md) · [Download the latest version](https://github.com/Atetra2007/ai-usage-widget/releases/latest) · [Changelog](CHANGELOG.md)
 
-A tiny transparent pill on your Windows desktop that shows your **Claude** and **Codex** usage limits, plus the generation speed and token usage of your **local LLM** (Bionic / LM Studio). Hover to expand; it warns you before you run out and suggests where to go next. You can also switch between Codex accounts or workspaces by hand, without logging out and back in.
+A Windows widget that shows your **Claude** and **Codex** usage limits, plus the generation speed and token usage of your **local LLM** (Bionic / LM Studio). Float it on the desktop, put it on the taskbar, or keep it as tray icons only. It warns you before you run out and suggests where to go next, and you can switch between Codex accounts or workspaces by hand, without logging out and back in.
 
-![Preview](docs/preview_en.png)
+> **New in v1.2.1**: taskbar and tray display positions, a right-click menu and completion notifications; saved Codex accounts can be deleted in settings; fixed usage of one Codex account also being counted on another. [Full changelog](CHANGELOG.md)
+
+![Desktop mode: the pill in three styles and the expanded card](docs/preview_en.png)
+
+<p align="center"><img src="docs/taskbar_en.png" width="760" alt="Taskbar mode: the strip sits left of the tray and opens the card above it"></p>
+<p align="center"><sub>Taskbar mode: the strip sits left of the tray; click it to open the card above</sub></p>
 
 ## Features
 
+**Usage at a glance**
+
 - **Claude / Codex limits**: 5-hour and weekly usage, reset countdown, tokens today and in total. A thin tick on each bar marks where you'd be at an even pace — past it means you're burning fast, with a forecast of when you'll run out.
 - **Multiple Codex accounts**: if you switch between Codex accounts on one PC, each account's limits are tracked separately (the signed-in account on top, the others listed below), and it suggests switching when another account has room.
-- **Manual Codex account switching** (off by default): save a few accounts or workspaces and switch with one click; conversations, projects and settings stay shared. The list is named after your workspaces and shows the 5-hour and weekly usage of each. Logins are encrypted on your PC, and it only switches when you click, never automatically based on usage. [How to use it](#manual-codex-account-switching)
 - **Local model**: live speed while generating (zero when idle), a 90-second speed chart, MTP acceptance, VRAM, tokens today and in total.
-- **Auto-detect + choose what to show**: on first launch it finds the tools you have; only checked items appear. With a single item the pill shows extra detail.
 - **Smart alerts**: when a limit is almost out, it suggests your local model or the other service if it has room.
-- **Four styles**: Smoke, Frost, Clear (text only), and a Windows 11 Fluent-style Acrylic (a blurred copy of your desktop wallpaper as the background, following the system light/dark theme and accent color).
-- **Edge snapping**: release a drag near an edge, corner or the middle of the top/bottom edge and it snaps there.
-- **Two modes** via the small dot on the pill: filled = expand on hover, hollow = pill only (easy dragging).
-- **Three places to show it** (Settings → Where to show): floating on the desktop; on the taskbar, in the empty space left of the tray (two-line, one-line or ring style, text follows the taskbar's light/dark theme, click to open the card above it); or as tray icons only (one per source, the ring shows 5-hour usage, hover for details, click to open the card). If it doesn't fit on the taskbar or the taskbar auto-hides, it switches to tray icons and moves back when there's room.
-- **Right-click menu**: right-click the widget or a tray icon to switch Codex identities, load or unload the local model, or change where it's shown, without opening the card. If Codex is open, switching asks for confirmation in the card first; when the card is closed, a system notification tells you when a switch or a model load is done.
-- Hides over fullscreen apps, stays out of the taskbar, optional start with Windows, English and Chinese UI.
 
-![Settings](docs/settings_en.png)
+**Where it lives and how it looks**
+
+- **Three places to show it** (Settings → Where to show, no restart needed):
+  - **Desktop**: floats on the desktop and snaps to an edge, a corner or the middle of the top/bottom edge when you release a drag. The small dot on the pill switches between expanding on hover and pill only.
+  - **Taskbar**: in the empty space left of the tray, in a two-line, one-line or ring style, with text that follows the taskbar's light/dark theme. Click to open the card above it. If it doesn't fit or the taskbar auto-hides, it switches to tray icons and moves back when there's room.
+  - **Tray**: one icon per source, the ring shows 5-hour usage; hover for details, click to open the card.
+- **Four styles**: Smoke, Frost, Clear (text only), and a Windows 11 Fluent-style Acrylic (a blurred copy of your desktop wallpaper as the background, following the system light/dark theme and accent color).
+- Hides over fullscreen games and videos, takes no taskbar button, English and Chinese UI.
+
+**Less clicking**
+
+- **Manual Codex account switching** (off by default): save a few accounts or workspaces and switch with one click; conversations, projects and settings stay shared. The list is named after your workspaces and shows the 5-hour and weekly usage of each. Accounts you no longer use can be deleted in settings. Logins are encrypted on your PC, and it only switches when you click, never automatically based on usage. [How to use it](#manual-codex-account-switching)
+- **Right-click menu**: right-click the widget or a tray icon to switch Codex identities, load or unload the local model, or change where it's shown, without opening the card. When the card is closed, a system notification tells you when a switch or a model load is done.
+- **Auto-detect + choose what to show**: on first launch it finds the tools you have; only checked items appear, and a single item shows extra detail. Optional start with Windows.
+
+<p align="center"><img src="docs/settings_en.png" width="380" alt="Settings"></p>
 
 ## Install
 
@@ -59,6 +73,8 @@ Off by default, and only for the Microsoft Store version of Codex for now. Quit 
 
 After that, click "Switch" in the list. If Codex is open you're asked first; it then closes and reopens as the new identity, which interrupts running tasks.
 
+To remove an account you no longer use, expand "Saved accounts" in settings, click "Delete" next to it and confirm. The account in use can't be deleted; switch to another one first. A deleted login is moved to `codex_vault\backups` first, so you can restore it the same way as in "Codex asks me to sign in after switching" below.
+
 The percentages show usage **so far**, turning yellow above 70% and red above 90% (the thresholds are in `settings.json`). Identities that aren't signed in are checked about every 10 minutes and show their last known usage once their token expires.
 
 > Don't click "Log out" in Codex: it revokes the tokens, so that identity has to sign in again. Switching only saves you from logging in again. Follow OpenAI's terms, and don't use it to get around usage limits or to share accounts; staying compliant is up to you.
@@ -72,6 +88,7 @@ The percentages show usage **so far**, turning yellow above 70% and red above 90
 - **It's set to Taskbar but shows tray icons**: when it doesn't fit (too many taskbar buttons), the taskbar auto-hides, or the taskbar isn't at the bottom of the screen, it uses tray icons for the time being and the settings say why; it moves back to the taskbar when there's room. Only the primary display's taskbar is used for now.
 - **Antivirus or SmartScreen blocks it**: the exe isn't code-signed. Check the download against the SHA256 on the release page, or run from source.
 - **I use several Codex accounts**: the widget reads `~/.codex/auth.json` to know which account is signed in, and tells the accounts' log entries apart by their limit reset times, so switching accounts no longer mixes their usage. With an account switcher such as Cockpit Tools, cc-switch or codex-switch, it finds the other saved accounts and queries their live usage too; otherwise other accounts show their usage as of their last use. If your switcher stores accounts elsewhere, add the file or folder to `codex_auth_files` in `settings.json`. Name accounts with `codex_labels`, e.g. `{"me@example.com": "Main"}`.
+- **Two Codex accounts' usage goes up together**: in v1.2.0 and earlier, an account that had just started a window and an idle one could be taken for the same account, so usage of the one in use was also counted on the idle one. Update to v1.2.1; the wrong numbers are cleared the next time the idle account is checked.
 - **Switching says "A Codex CLI is still running"**: `codex` is still open in a terminal, and the widget won't close it for you. End it, then switch.
 - **Codex asks me to sign in after switching**: that identity's token is no longer valid (unused for too long, or used by another tool). Sign in to the same account and workspace, then click "Save" in the widget to update it. Encrypted backups are in `codex_vault\backups` in the data folder; copy one to `codex_vault\<the ID at the end of its name>.dpapi` to restore it.
 - **Port 8765 is already in use**: change `http_port` in `settings.json`, or set `http_enabled` to `false`.

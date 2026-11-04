@@ -3,7 +3,7 @@
 每个版本的说明会自动出现在 GitHub Release 页面上。
 Each section below becomes the notes of the matching GitHub release.
 
-## 未发布 · Unreleased
+## v1.2.1 — 2026-11-04
 
 **新功能**
 
@@ -13,10 +13,18 @@ Each section below becomes the notes of the matching GitHub release.
   - **托盘**：只放托盘图标，每个来源一个（Claude、Codex 是 5 小时用量的圆环，本地模型是闪电），悬停看详情，左键打开卡片并停在那一节。桌面和任务栏模式下也可以打开「同时显示托盘图标」。
 - 右键菜单：在小组件或托盘图标上右键，可以直接切 Codex 身份、加载 Flash-Next 或卸载本地模型、刷新、打开设置、换显示位置、退出。Codex 开着时切号会先弹出卡片确认，和在卡片里点「切换」一样。
 - 卡片关着时，切号、加载 / 卸载模型完成或失败会用托盘图标弹一条系统通知；没有托盘图标时在任务栏条上对应那一栏闪几下。条上还会显示「切换中」「加载中 0:42」，Codex 快用完而另一个已保存的身份还有余量时名字旁边会出现 ⇄。
+- 设置里可以删除保存的 Codex 账号：点开「Codex 手动切号」下面的「已保存的账号」，在不再用的号后面点「删除」，再确认一次。正在用的号不能删；删掉的登录信息会先放进备份目录，删错了还能找回。
 
 **改进**
 
 - 卡片在正在切号、等待确认或模型加载中时，鼠标移开也不会收起。
+- 切号列表更整齐：「切换」按钮更小更淡，和「当前」同宽对齐，每行一样高。所有按钮的字号回到原本设计的大小（之前这条样式没生效，按钮偏大）。
+- Claude 一栏第二行改为「今日 · 累计」token，今天用掉了多少额度放到鼠标悬停提示里。
+
+**修复**
+
+- 修复 Codex 正在用的号的用量同时被记到另一个闲置的号上（两个号一起涨）：闲置的号额度是 0% 时，接口报的重置时间是「现在 + 窗口长度」，正好和刚开始用的号撞上，被认成了同一个号。
+- 修复刚过重置时间、新数据还没到时显示「窗口已重置 后重置」：现在显示「窗口已重置」，用量归零。
 
 **English**
 
@@ -27,6 +35,11 @@ Each section below becomes the notes of the matching GitHub release.
 - Right-click menu: right-click the widget or a tray icon to switch Codex identities, load Flash-Next or unload the local model, refresh, open settings, change where it's shown, or quit. If Codex is open, switching opens the card to confirm first, just like clicking "Switch" there.
 - When the card is closed, a system notification from the tray icon tells you when a switch or a model load/unload finishes or fails; without tray icons, that column on the taskbar strip flashes instead. The strip also shows "switching" and "loading 0:42", and a ⇄ next to Codex when it's running low and another saved identity has room.
 - The card no longer closes when the mouse leaves while a switch is running, a confirmation is waiting, or a model is loading.
+- Saved Codex accounts can now be deleted in settings: expand "Saved accounts" under manual Codex switching, click "Delete" next to one you no longer use and confirm. The account in use can't be deleted; a deleted login is moved to the backup folder first, so it can be restored.
+- Tidier account list: the "Switch" buttons are smaller and quieter, line up with "current", and every row has the same height. All buttons are back to their intended font size (the style rule never applied, so they were too large).
+- The second line under Claude now shows today's and total tokens; how much of your limit you used today moved to the hover tip.
+- Fixed usage of the Codex account in use also being counted on an idle account, so both went up together: while an account is at 0%, the usage API reports its reset time as "now plus the window length", which matched the account that had just started a window.
+- Fixed "window reset" being shown as "resets in window reset" just after a reset, before new data arrived. It now shows "window reset" with usage at 0.
 
 ## v1.2.0 — 2026-11-04
 
