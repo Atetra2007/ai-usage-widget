@@ -210,8 +210,6 @@ body.m-tb.open #app,body.m-tr.open #app{min-width:300px}
 body.m-tb .card,body.m-tr .card{contain:inline-size;background:var(--panel);border:1px solid var(--edge);border-radius:8px;padding-top:4px}
 body.m-tb.open .card{margin-bottom:16px}
 body.m-tb #vMain,body.m-tr #vMain,body.m-tb #vSet,body.m-tr #vSet{max-height:var(--maxh,none);overflow-y:auto;overflow-x:hidden;scrollbar-width:none}
-.sec.flash{animation:secflash .9s ease}
-@keyframes secflash{30%{background:var(--hover)}}
 .ks{display:flex;align-items:center;height:40px;padding:0 10px;border-radius:4px;white-space:nowrap;text-shadow:none;color:var(--ink);
   --ink:#fff;--ink2:rgba(255,255,255,.72);--ink3:rgba(255,255,255,.46);--track:rgba(255,255,255,.17);--bar:rgba(255,255,255,.66);
   --ok:#55DBA0;--warn:#FFC24D;--bad:#FF8070;--hover:rgba(255,255,255,.075)}
@@ -256,7 +254,7 @@ body.m-tb #strip:hover,body.m-tb.open #strip{background:var(--hover)}
 .swp{font-size:9px;line-height:12px;padding:0 3px;border-radius:3px;background:color-mix(in srgb,var(--ok) 22%,transparent);color:var(--ok)}
 .ks [data-k].flash{animation:kflash .4s ease 4}
 @keyframes kflash{50%{opacity:.25}}
-@media (prefers-reduced-motion:reduce){.kbar.ind i,.ks [data-k].flash,.sec.flash{animation:none}}
+@media (prefers-reduced-motion:reduce){.kbar.ind i,.ks [data-k].flash{animation:none}}
 .note{font-size:11px;color:var(--ink3);margin:2px 0 4px;line-height:1.5;white-space:normal}
 </style>
 </head>
@@ -620,8 +618,8 @@ window.trayOpen=async(k,force)=>{
   if(!open)await setOpen(true);focusSec(k)};
 function focusSec(k){const el=$({claude:'sC',codex:'sX',local:'sL'}[k]);if(!el||el.classList.contains('hide'))return;
   // 只在卡片自己能滚的时候滚它。不能用 scrollIntoView：窗口还没长大时它会把整页滚上去，卡片就跑到窗口外面了
-  const box=$('vMain');if(box.scrollHeight>box.clientHeight)box.scrollTop=Math.max(0,el.offsetTop-box.offsetTop-8);
-  el.classList.remove('flash');void el.offsetWidth;el.classList.add('flash')}
+  // 不再闪一下高亮那一节：半透明的底色一闪而过，看起来像是卡片顶上一块变白了
+  const box=$('vMain');if(box.scrollHeight>box.clientHeight)box.scrollTop=Math.max(0,el.offsetTop-box.offsetTop-8)}
 window.menuSwitch=async id=>{await pullSw();if(!SW||!SW.enabled||swBusy)return;swErr='';
   if(SW.running){swAsk={kind:'go',id};await window.trayOpen('codex',true);if(S)render(S)}  // 要关 Codex：在卡片里确认，和点「切换」一样
   else swRun('codex_switch',id,false)};
