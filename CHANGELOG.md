@@ -3,6 +3,21 @@
 每个版本的说明会自动出现在 GitHub Release 页面上。
 Each section below becomes the notes of the matching GitHub release.
 
+## 未发布 · Unreleased
+
+**改动**
+
+- 所有百分比改成显示**还剩多少**，不再是已经用了多少：卡片、胶囊、任务栏条、托盘圆环、悬停提示、右键菜单和 Codex 切号列表都一样。卡片上的大数字前面标着「剩」。进度条和圆环像电量一样越用越短；进度条上的细竖线改成表示「按时间均匀消耗这时应该还剩多少」，进度条比它短说明用快了。变黄、变红的时机不变（剩不到 30% / 10%），`/status.json` 里的 `used` 也不变。
+
+**修复**
+
+- 修复任务栏「双行」样式只显示 Claude 或 Codex 其中一个时，底下那行重置时间出不来、整条不更新。
+
+**English**
+
+- All percentages now show how much is **left** instead of how much is used: the card, the pill, the taskbar strip, tray rings, tooltips, the right-click menu and the Codex switch list. The big number on the card is labelled "left". Bars and rings drain like a battery, and the tick on each bar now marks how much should be left at an even pace — a bar shorter than that means you're burning fast. Colors change at the same points as before (below 30% / 10% left), and `used` in `/status.json` is unchanged.
+- Fixed the two-line taskbar style not updating when it shows only Claude or only Codex.
+
 ## v1.2.2 — 2026-11-04
 
 **修复**

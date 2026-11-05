@@ -27,7 +27,8 @@ MF_STRING, MF_GRAYED, MF_CHECKED, MF_POPUP, MF_SEPARATOR = 0x0000, 0x0001, 0x000
 TPM_RIGHTBUTTON, TPM_RIGHTALIGN, TPM_BOTTOMALIGN, TPM_NONOTIFY, TPM_RETURNCMD = 0x0002, 0x0008, 0x0020, 0x0080, 0x0100
 
 T = {
-    "zh": {"reset_in": "{0} 后重置", "window_reset": "窗口已重置", "weekly": "本周 {0}%", "week_only": "每周额度", "m": "{0}分钟",
+    "zh": {"reset_in": "{0} 后重置", "window_reset": "窗口已重置", "weekly": "本周剩 {0}%", "week_only": "每周额度", "m": "{0}分钟",
+           "left": "剩 {0}%",
            "wk": ["周日", "周一", "周二", "周三", "周四", "周五", "周六"], "no_data": "暂无数据", "fast": "偏快，预计 {0} 用完",
            "alt": "{0} 还剩 {1}%", "other": "其他账号", "local": "本地模型", "generating": "生成中", "idle": "空闲",
            "unloaded": "模型未加载", "loading": "加载中 {0}", "unloading": "卸载中…", "vram": "显存 {0}/{1}G", "no_logs": "没找到本地模型日志",
@@ -35,7 +36,8 @@ T = {
            "m_local": "本地模型 · {0}", "m_loaded": "已加载 {0}", "m_load": "加载 Flash-Next", "m_swap": "换成 Flash-Next",
            "m_unload": "卸载", "m_unload_all": "全部卸载", "m_refresh": "刷新", "m_settings": "设置…", "m_display": "显示位置",
            "d_desktop": "桌面", "d_taskbar": "任务栏", "d_tray": "托盘", "m_quit": "退出"},
-    "en": {"reset_in": "resets in {0}", "window_reset": "window reset", "weekly": "week {0}%", "week_only": "weekly limit", "m": "{0}m",
+    "en": {"reset_in": "resets in {0}", "window_reset": "window reset", "weekly": "week {0}% left", "week_only": "weekly limit", "m": "{0}m",
+           "left": "{0}% left",
            "wk": ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], "no_data": "no data", "fast": "burning fast, out by {0}",
            "alt": "{0} has {1}% left", "other": "Other account", "local": "Local model", "generating": "generating", "idle": "idle",
            "unloaded": "model not loaded", "loading": "loading {0}", "unloading": "unloading…", "vram": "VRAM {0}/{1}G",
@@ -123,6 +125,13 @@ def level(w, st):
     return "ok"
 
 
+def left_pct(w):
+    """显示用的剩余百分比（100 - 已用）；颜色阈值仍按已用算。窗口已过重置时间、新数据还没到时按满额算。"""
+    if w.get("reset_passed") or (w.get("resets_at") and w["resets_at"] <= time.time()):
+        return 100
+    return round(min(100.0, max(0.0, 100 - (w.get("used") or 0))))
+
+
 def until(ts, L):
     s = ts - time.time()
     if s <= 0:
@@ -166,11 +175,11 @@ def quota_item(key, st, L):
         return {"kind": "ring", "pct": None, "lv": "", "tip": head + "\n" + L["no_data"]}
     if not w.get("reset_passed") and w.get("resets_at") and w["resets_at"] <= time.time():
         w = {**w, "used": 0.0, "reset_passed": True, "eta": None, "ahead": False}  # 数据还没刷新，窗口已经过了重置时间
-    pct, lv = round(w["used"]), level(w, st)
-    lines = [f"{head}  {pct}%",
+    pct, lv = left_pct(w), level(w, st)  # 圆环和数字都是剩余：满圈 = 额度充足
+    lines = [f"{head}  " + L["left"].format(pct),
              (L["week_only"] + " · " if wk_only else "") + (L["window_reset"] if w.get("reset_passed") else
                                                             L["reset_in"].format(until(w["resets_at"], L)))
-             + (" · " + L["weekly"].format(round(wk["used"])) if wk else "")]
+             + (" · " + L["weekly"].format(left_pct(wk)) if wk else "")]
     if w.get("eta") and lv != "bad":
         lines.append(L["fast"].format(time.strftime("%H:%M", time.localtime(w["eta"]))))
     alt = best_other(d, st) if key == "codex" and lv in ("warn", "bad") else None
@@ -490,7 +499,7 @@ class Tray:
             for s in slots:
                 a = accs.get(s["id"]) or {}
                 w = a.get("five_hour") or a.get("weekly")
-                add(sub, (s.get("label") or s.get("email") or "?") + (f"\t{round(w['used'])}%" if w else ""),
+                add(sub, (s.get("label") or s.get("email") or "?") + ("\t" + Ls["left"].format(left_pct(w)) if w else ""),
                     None if s.get("current") else ("switch", s["id"]), checked=bool(s.get("current")))
             if slots:
                 sep(sub)

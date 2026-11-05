@@ -20,7 +20,7 @@ A Windows widget that shows your **Claude** and **Codex** usage limits, plus the
 
 **Usage at a glance**
 
-- **Claude / Codex limits**: 5-hour and weekly usage, reset countdown, tokens today and in total. A thin tick on each bar marks where you'd be at an even pace — past it means you're burning fast, with a forecast of when you'll run out.
+- **Claude / Codex limits**: how much of the 5-hour and weekly limits is left, reset countdown, tokens today and in total. Each bar drains like a battery; a thin tick marks how much should be left at an even pace — a bar shorter than that means you're burning fast, with a forecast of when you'll run out.
 - **Multiple Codex accounts**: if you switch between Codex accounts on one PC, each account's limits are tracked separately (the signed-in account on top, the others listed below), and it suggests switching when another account has room.
 - **Local model**: live speed while generating (zero when idle), a 90-second speed chart, MTP acceptance, VRAM, tokens today and in total.
 - **Smart alerts**: when a limit is almost out, it suggests your local model or the other service if it has room.
@@ -30,7 +30,7 @@ A Windows widget that shows your **Claude** and **Codex** usage limits, plus the
 - **Three places to show it** (Settings → Where to show, no restart needed):
   - **Desktop**: floats on the desktop and snaps to an edge, a corner or the middle of the top/bottom edge when you release a drag. The small dot on the pill switches between expanding on hover and pill only.
   - **Taskbar**: in the empty space left of the tray, in a two-line, one-line or ring style, with text that follows the taskbar's light/dark theme. Click to open the card above it. If it doesn't fit or the taskbar auto-hides, it switches to tray icons and moves back when there's room.
-  - **Tray**: one icon per source, the ring shows 5-hour usage; hover for details, click to open the card.
+  - **Tray**: one icon per source, the ring shows how much of the 5-hour limit is left; hover for details, click to open the card.
 - **Four styles**: Smoke, Frost, Clear (text only), and a Windows 11 Fluent-style Acrylic (a blurred copy of your desktop wallpaper as the background, following the system light/dark theme and accent color).
 - Hides over fullscreen games and videos, takes no taskbar button, English and Chinese UI.
 
@@ -75,7 +75,7 @@ After that, click "Switch" in the list. If Codex is open you're asked first; it 
 
 To remove an account you no longer use, expand "Saved accounts" in settings, click "Delete" next to it and confirm. The account in use can't be deleted; switch to another one first. A deleted login is moved to `codex_vault\backups` first, so you can restore it the same way as in "Codex asks me to sign in after switching" below.
 
-The percentages show usage **so far**, turning yellow above 70% and red above 90% (the thresholds are in `settings.json`). Identities that aren't signed in are checked about every 10 minutes and show their last known usage once their token expires.
+The percentages show how much is **left**, turning yellow below 30% and red below 10% (the thresholds are in `settings.json`; `warn_percent` / `danger_percent` count usage, not what's left). Identities that aren't signed in are checked about every 10 minutes and show their last known usage once their token expires.
 
 > Don't click "Log out" in Codex: it revokes the tokens, so that identity has to sign in again. Switching only saves you from logging in again. Follow OpenAI's terms, and don't use it to get around usage limits or to share accounts; staying compliant is up to you.
 
