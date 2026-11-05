@@ -412,10 +412,8 @@ const p2=n=>String(n).padStart(2,'0');
 const passed=x=>!!x&&(x.reset_passed||(!!x.resets_at&&x.resets_at<=Date.now()/1000));
 const live=x=>x&&!x.reset_passed&&passed(x)?Object.assign({},x,{used:0,reset_passed:true,pace:null,eta:null,ahead:false}):x;
 const resetTxt=x=>passed(x)?t('window_reset'):t('reset_in',until(x.resets_at));
-// 界面上的百分比都显示剩余（100 - 已用）；颜色阈值、/status.json 里的 used 仍按已用算
-const rem=x=>Math.min(100,Math.max(0,100-(+x.used||0)));
-const remPct=x=>Math.round(rem(x));
-const paceAt=x=>Math.min(100,Math.max(0,100-x.pace));  // 节奏标记：照平均速度用，这时应该还剩多少
+// 界面上的百分比数字显示剩余（100 - 已用）；进度条、节奏竖线、圆环和颜色阈值仍按已用画，/status.json 里的 used 也不变
+const remPct=x=>Math.round(Math.min(100,Math.max(0,100-(+x.used||0))));
 function until(ts){const s=ts-Date.now()/1000;if(s<=0)return t('window_reset');const m=Math.round(s/60);if(m<60)return t('m',m);const h=Math.floor(m/60);if(h<24)return h+'h'+p2(m%60)+'m';const d=new Date(ts*1000);return t('wk')[d.getDay()]+' '+p2(d.getHours())+':'+p2(d.getMinutes())}
 const hm=ts=>{const d=new Date(ts*1000);return p2(d.getHours())+':'+p2(d.getMinutes())};
 function errText(e,key){if(!e)return'';const p=key==='codex'?'ex_':'e_';if(e.startsWith('http_'))return t(p+'http',e.slice(5));return t(p+e)}
@@ -426,8 +424,8 @@ function quota(p,key,st){
   const d=st[key];let w=live(d&&d.five_hour),wk=live(d&&d.weekly);
   const wkOnly=!w&&!!wk;if(wkOnly){w=wk;wk=null}  // 只有每周额度的套餐：主进度条显示每周
   const V=$(p+'V'),B=$(p+'B'),P=$(p+'P');let lv='';
-  if(w){lv=level(w,st);V.innerHTML=remPct(w)+'<small>%</small>';V.className='big '+lv;B.style.width=rem(w)+'%';B.className=lv;
-    if(w.pace!=null){P.classList.remove('hide');P.style.left='calc('+paceAt(w)+'% - 1px)'}else P.classList.add('hide');
+  if(w){lv=level(w,st);V.innerHTML=remPct(w)+'<small>%</small>';V.className='big '+lv;B.style.width=w.used+'%';B.className=lv;
+    if(w.pace!=null){P.classList.remove('hide');P.style.left='calc('+w.pace+'% - 1px)'}else P.classList.add('hide');
     $(p+'M1').textContent=(wkOnly?t('week_only')+' · ':'')+resetTxt(w)+(wk?' · '+t('weekly',remPct(wk)):'')}
   else{V.textContent='—';V.className='big';B.style.width='0';P.classList.add('hide');
     $(p+'M1').textContent=d&&d.error?errText(d.error,key):(d&&key==='codex'&&(d.ok===false||d.account)?t('no_data'):t('loading'))}
@@ -483,7 +481,7 @@ function switchBox(st){
   const lv=x=>!x?'':x.used>=st.danger?'bad':x.used>=st.warn?'warn':'';
   const cell=x=>'<span class="sn '+lv(x)+'">'+(x?remPct(x)+'%':'—')+'</span>';
   const head=SW.slots.length?'<div class="sg hd"><span></span><span>'+t('sw_used')+'</span><span class="sn">5h</span><span class="sn">'+t('sw_week')+'</span><span></span></div>':'';
-  const bar=(n,x)=>x?'<div class="sb"><span>'+n+'</span><span class="st"><i class="'+lv(x)+'" style="width:'+rem(x)+'%"></i>'+(x.pace!=null?'<s style="left:calc('+paceAt(x)+'% - .5px)"></s>':'')+'</span><span>'+(x.reset_passed?t('window_reset'):until(x.resets_at))+'</span></div>':'';
+  const bar=(n,x)=>x?'<div class="sb"><span>'+n+'</span><span class="st"><i class="'+lv(x)+'" style="width:'+x.used+'%"></i>'+(x.pace!=null?'<s style="left:calc('+x.pace+'% - .5px)"></s>':'')+'</span><span>'+(x.reset_passed?t('window_reset'):until(x.resets_at))+'</span></div>':'';
   const rows=SW.slots.map(s=>{const e=acc.find(x=>x.id===s.id)||{},h=live(e.five_hour),wk=live(e.weekly),ws=[lv(h),lv(wk)],op=swOpen===s.id,who=[s.email,s.plan].filter(Boolean);
     const dot=ws.includes('bad')?'bad':ws.includes('warn')?'warn':(h||wk)?'ok':'';
     const det=op?'<div class="sd">'+(who.length?'<div class="si"><b>'+esc(who[0])+'</b>'+(who[1]?'<em> · '+esc(who[1])+'</em>':'')+'</div>':'')+bar('5h',h)+bar(t('sw_wk'),wk)+(e.error==='token_expired'?'<div class="si">'+t('acc_expired')+'</div>':'')+'</div>':'';
@@ -600,7 +598,7 @@ function applyUI(u){if(!u)return;const b=document.body,prev=UI.display,k=JSON.st
 function stripItems(st,Q,alt){
   const en=st.enabled||{},items=[];
   for(const [k,nm] of [['claude','Claude'],['codex','Codex']]){if(!en[k])continue;const q=Q[k]||{};
-    const it={k,n:nm,v:q.txt||'—',p:q.w?rem(q.w):0,pace:q.w&&q.w.pace!=null?paceAt(q.w):null,lv:q.lv||(q.w?'ok':''),w:q.w,wk:q.wk};
+    const it={k,n:nm,v:q.txt||'—',p:q.w?q.w.used:0,pace:q.w?q.w.pace:null,lv:q.lv||(q.w?'ok':''),w:q.w,wk:q.wk};
     if(k==='codex'&&swBusy){it.st=t('sw_switching');it.ind=true;it.lv='busy'}
     else if(k==='codex'&&alt&&(q.lv==='warn'||q.lv==='bad'))it.badge=true;  // 另一个身份还有余量：只提示，不自动切
     items.push(it)}
@@ -627,7 +625,7 @@ function stripHTML(s,items){
     if(it.local)return '<span class="kr'+fl(it)+'" data-k="local"><b class="rv'+(it.st!=null?' stt':'')+'">'+esc(it.st!=null?it.st:it.off?'—':it.v)+'</b><small>'+esc(it.st!=null||it.off?it.n:'tok/s')+'</small></span>';
     const lv=it.ind?'busy':(it.lv==='warn'||it.lv==='bad'?it.lv:''),p=it.ind?100:it.p;
     return '<span class="kr'+fl(it)+'" data-k="'+it.k+'"><svg viewBox="0 0 24 24"><circle class="rt" cx="12" cy="12" r="10"/>'+(p>0?'<circle class="ra '+lv+'" cx="12" cy="12" r="10" stroke-dasharray="'+(p/100*62.83).toFixed(1)+' 62.83" transform="rotate(-90 12 12)"/>':'')+
-      '<text x="12" y="12.6" text-anchor="middle" dominant-baseline="middle">'+(it.w?Math.round(it.p):'—')+'</text></svg><small>'+esc(it.n)+(it.badge?' ⇄':'')+'</small></span>'}).join('');
+      '<text x="12" y="12.6" text-anchor="middle" dominant-baseline="middle">'+(it.w?remPct(it.w):'—')+'</text></svg><small>'+esc(it.n)+(it.badge?' ⇄':'')+'</small></span>'}).join('');
   const one=items.length===1?items[0]:null;
   return items.map(it=>'<span class="sm'+fl(it)+'" data-k="'+it.k+'"><span class="r1">'+dot(it)+'<span>'+esc(it.n)+'</span>'+sw(it)+kval(it,true)+'</span><span class="r2">'+(it.local&&!it.ind&&!it.off?kspark(it.spk):kbar(it))+'</span></span>').join('')
     +(one?'<span class="r3">'+kextra(one)+'</span>':'')}

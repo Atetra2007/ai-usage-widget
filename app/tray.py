@@ -173,7 +173,7 @@ def quota_item(key, st, L):
         return {"kind": "ring", "pct": None, "lv": "", "tip": head + "\n" + L["no_data"]}
     if not w.get("reset_passed") and w.get("resets_at") and w["resets_at"] <= time.time():
         w = {**w, "used": 0.0, "reset_passed": True, "eta": None, "ahead": False}  # 数据还没刷新，窗口已经过了重置时间
-    pct, lv = left_pct(w), level(w, st)  # 圆环和数字都是剩余：满圈 = 额度充足
+    pct, lv = left_pct(w), level(w, st)  # 数字是剩余；圆环和以前一样按已用画（arc）
     lines = [f"{head}  {pct}%",
              (L["week_only"] + " · " if wk_only else "") + (L["window_reset"] if w.get("reset_passed") else
                                                             L["reset_in"].format(until(w["resets_at"], L)))
@@ -183,7 +183,7 @@ def quota_item(key, st, L):
     alt = best_other(d, st) if key == "codex" and lv in ("warn", "bad") else None
     if alt:
         lines.append(L["alt"].format(*alt))
-    return {"kind": "ring", "pct": pct, "lv": lv, "tip": "\n".join(lines)}
+    return {"kind": "ring", "pct": pct, "arc": round(w["used"]), "lv": lv, "tip": "\n".join(lines)}
 
 
 def local_state(st):
@@ -240,11 +240,11 @@ def draw_icon(spec, dark, size):
         box = RectangleF(inset, inset, size - 2 * inset, size - 2 * inset)
         if spec["kind"] == "ring":
             g.DrawEllipse(Pen(col("track"), lw), box)
-            pct = spec["pct"]
-            if pct:
+            pct, arc = spec["pct"], spec.get("arc")
+            if arc:
                 p = Pen(col(spec["lv"] or "ok"), lw)
                 p.StartCap = p.EndCap = LineCap.Round
-                g.DrawArc(p, box, -90, 360 * min(pct, 100) / 100)
+                g.DrawArc(p, box, -90, 360 * min(arc, 100) / 100)
             text = "—" if pct is None else str(pct)
             fs, inner = size * 0.47, size - 2 * lw - 1
             font = Font("Segoe UI", fs, FontStyle.Bold, GraphicsUnit.Pixel)
@@ -420,7 +420,7 @@ class Tray:
                 self._remove(key)
                 continue
             spec = local_item(st, Ls) if key == "local" else quota_item(key, st, Ls)
-            sig = (spec["kind"], spec["pct"], spec["lv"], dark, size, int(time.time()) if spec.get("spin") else 0)
+            sig = (spec["kind"], spec["pct"], spec.get("arc"), spec["lv"], dark, size, int(time.time()) if spec.get("spin") else 0)
             changed = False
             if sig != ic["sig"]:
                 old, ic["hicon"], ic["sig"] = ic["hicon"], draw_icon(spec, dark, size), sig
