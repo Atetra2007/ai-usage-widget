@@ -9,7 +9,7 @@ English | [中文](README.md) · [Download the latest version](https://github.co
 
 A Windows widget that shows your **Claude** and **Codex** usage limits, plus the generation speed and token usage of your **local LLM** (Bionic / LM Studio). Float it on the desktop, put it on the taskbar, or keep it as tray icons only. It warns you before you run out and suggests where to go next, and you can switch between Codex accounts or workspaces by hand (without logging out and back in) and between the local models in LM Studio with one click.
 
-> **New in v1.2.1**: taskbar and tray display positions, a right-click menu and completion notifications; saved Codex accounts can be deleted in settings; fixed usage of one Codex account also being counted on another. [Full changelog](CHANGELOG.md)
+> **New in v1.2.4**: switch local models right from the card or the right-click menu; it lists every model in LM Studio and loads each with the settings saved for it. [Full changelog](CHANGELOG.md)
 
 ![Desktop mode: the pill in three styles and the expanded card](docs/preview_en.png)
 
