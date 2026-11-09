@@ -3,6 +3,23 @@
 每个版本的说明会自动出现在 GitHub Release 页面上。
 Each section below becomes the notes of the matching GitHub release.
 
+## 未发布 · Unreleased
+
+**新增**
+
+- **本地模型可以选了**：以前加载按钮只认 Flash-Next，现在卡片里点本地模型的状态行，会列出 LM Studio 里的全部聊天模型（服务没开时用 `lms ls` 读），每个显示大小，点「加载」就换过去（先卸掉正在用的）。正在生成时会先问一句再换。右键菜单里也多了「切换模型」子菜单。没加载时点「加载」，加载的是上次用的那个；列表和上次的模型记在数据目录的 `lmctl.json`。
+
+**改动**
+
+- 加载模型不再固定用 64K 上下文、KV 缓存放显卡，改成用 LM Studio 里给每个模型保存的加载设置（上下文长度、GPU 卸载等），在 LM Studio 里改了就生效。
+- 「卸载」只卸聊天模型，嵌入模型不动。
+
+**English**
+
+- **Pick your local model**: the Load button used to work only for Flash-Next. Click the local model's status line in the card to list every chat model in LM Studio (read with `lms ls` when its server is off), each with its size, and click "Load" to switch (the model in use is unloaded first). If it's generating, you're asked first. The right-click menu has a "Switch model" submenu too. When nothing is loaded, "Load" loads the last model you used; the list and that model are kept in `lmctl.json` in the data folder.
+- Models now load with the settings saved for them in LM Studio (context length, GPU offload and so on) instead of a fixed 64K context with the KV cache on the GPU.
+- "Unload" only unloads chat models and leaves embedding models alone.
+
 ## v1.2.3 — 2026-11-04
 
 **改动**

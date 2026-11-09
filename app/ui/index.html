@@ -73,11 +73,11 @@ body.open.up .pill{border-bottom:0;border-top:1px solid var(--line)}
 .sg .sn{text-align:right;font-weight:600;color:var(--ink)}
 .sg.hd .sn{font-weight:400;color:var(--ink3)}
 .sg .sn.warn{color:var(--warn)}.sg .sn.bad{color:var(--bad)}
-.sg .sa,.sr .sa{display:flex;justify-content:flex-end;gap:4px;flex:none}
-.sg .sa>*,.sr .sa>*{min-width:34px;height:17px;line-height:15px;padding:0 4px;font-size:10px;text-align:center;border-radius:5px;border:1px solid transparent}
-.sg .sa>span,.sr .sa>span{color:var(--ink3)}
-.sg .sa button,.sr .sa button{color:var(--ink2);border-color:var(--line);background:transparent;transition:background .12s,color .12s,border-color .12s}
-.sg .sa button:hover,.sr .sa button:hover{color:var(--ink);background:var(--hover);border-color:transparent}
+.sg .sa,.sr .sa,.lms .sa{display:flex;justify-content:flex-end;gap:4px;flex:none}
+.sg .sa>*,.sr .sa>*,.lms .sa>*{min-width:34px;height:17px;line-height:15px;padding:0 4px;font-size:10px;text-align:center;border-radius:5px;border:1px solid transparent}
+.sg .sa>span,.sr .sa>span,.lms .sa>span{color:var(--ink3)}
+.sg .sa button,.sr .sa button,.lms .sa button{color:var(--ink2);border-color:var(--line);background:transparent;transition:background .12s,color .12s,border-color .12s}
+.sg .sa button:hover,.sr .sa button:hover,.lms .sa button:hover{color:var(--ink);background:var(--hover);border-color:transparent}
 .sr .sa button.del{color:var(--bad)}
 .fold{cursor:pointer}
 .fold .fv{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--ink3)}
@@ -113,6 +113,21 @@ body.open.up .pill{border-bottom:0;border-top:1px solid var(--line)}
 .ctl.err span{color:var(--bad)}
 .ctl button{color:var(--ink);background:var(--hover);padding:2px 12px;flex:none}
 .ctl button:disabled{opacity:.45;cursor:default}
+.ctl .lf{display:flex;align-items:center;gap:6px;min-width:0;cursor:pointer}
+.ctl .lf span{min-width:0}
+.ctl .lf::after{content:"";flex:none;width:4px;height:4px;border:solid var(--ink3);border-width:0 1.3px 1.3px 0;transform:translateY(-1px) rotate(45deg);transition:transform .15s}
+.ctl .lf.on::after{transform:translateY(1px) rotate(-135deg)}
+.ctl .lf:hover{color:var(--ink)}.ctl .lf:hover::after{border-color:var(--ink2)}
+.lms{margin:5px -6px 0;padding:4px 6px 0;background:linear-gradient(var(--line),var(--line)) 6px 0/calc(100% - 12px) 1px no-repeat;max-height:153px;overflow:hidden auto;scrollbar-width:thin;scrollbar-color:var(--track) transparent}
+.lr{display:grid;grid-template-columns:6px minmax(0,1fr) auto auto;column-gap:6px;align-items:center;height:24px;margin:0 -6px;padding:0 6px;border-radius:6px;font-size:11px;color:var(--ink2)}
+.lr:hover{background:var(--hover)}
+.lr.cur{color:var(--ink)}
+.lr .sl{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lr .lz{color:var(--ink3)}
+.lra{margin:1px -6px;padding:4px 6px 5px;border-radius:6px;background:var(--hover);font-size:11px;color:var(--ink2);white-space:normal}
+.lra .sa{margin-top:3px}
+.lms .sa button:disabled{opacity:.4;cursor:default;color:var(--ink2);background:transparent;border-color:var(--line)}
+.lms .note{font-size:11px;color:var(--ink3);padding:3px 0}
 svg.sp{display:block;width:100%;height:26px;margin:7px 0 4px;overflow:visible}
 .alert{margin-top:10px;padding-top:8px;border-top:1px solid var(--line);font-size:11px;color:var(--warn)}
 .alert.bad{color:var(--bad)}
@@ -300,7 +315,8 @@ body.m-tb #strip:hover,body.m-tb.open #strip{background:var(--hover)}
         <div class="top"><span class="nm"><span class="dot" id="lD"></span><span id="lN"></span></span><span class="big" id="lV">—</span></div>
         <svg class="sp" viewBox="0 0 264 26" preserveAspectRatio="none"><polygon id="lA" fill="var(--spark,var(--ok))" fill-opacity=".12" points=""/><polyline id="lS" fill="none" stroke="var(--spark,var(--ok))" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" points=""/></svg>
         <div class="mt"><span id="lM1"></span><span id="lM2"></span></div>
-        <div class="ctl hide" id="lC"><span id="lCs"></span><button id="lCb"></button></div>
+        <div class="ctl hide" id="lC"><span class="lf" id="lCf"><span id="lCs"></span></span><button id="lCb"></button></div>
+        <div class="lms hide" id="lL"></div>
       </div>
       <div class="empty hide" id="empty"><span data-t="empty"></span> <a id="emptyGo" data-t="open_settings"></a></div>
       <div class="alert hide" id="al"></div>
@@ -357,8 +373,8 @@ zh:{setup_hint:'点这里设置',empty:'还没有选择要显示的内容。',op
  sw_unsaved:'当前登录还没保存',sw_nologin:'请在 Codex 里登录，选好空间后回到这里保存',sw_auth:'当前不是 ChatGPT 登录，无法切换',sw_confirm:'要关闭 Codex，进行中的任务会中断',
  sw_e_cockpit:'请先退出 Cockpit Tools，它会和切号抢同一份令牌',sw_e_foreign:'还有 Codex 命令行在运行，请先结束它',sw_e_unsaved:'当前登录还没保存，请先保存',sw_e_auth_unknown:'当前不是 ChatGPT 登录，未改动',sw_e_close_failed:'Codex 没能关闭，未切换',sw_e_slot_unreadable:'这个身份读不出来，请重新登录一次',sw_e_no_login:'当前没有登录',sw_e_running:'Codex 正在运行',sw_e_failed:'操作失败，详见 error.log',
  e_not_logged_in:'未登录 Claude Code',e_token_expired:'令牌已过期 · 运行一次 claude 刷新',e_refresh_failed:'令牌刷新失败 · 运行一次 claude 重新登录',e_network:'网络错误，稍后重试',e_http:'额度接口 HTTP {0}',
- lm_unloaded:'模型已卸载',lm_loading:'加载中 {0}',lm_unloading:'卸载中…',lm_loaded:'已加载',lm_took:'用时 {0} 秒',lm_other:'已加载：{0}',lm_load:'加载',lm_unload:'卸载',lm_err:'失败：{0}',
- le_no_model:'LM Studio 里没找到 Flash-Next',le_server_down:'LM Studio 服务启动失败',le_no_lms:'找不到 lms 命令',le_auth:'LM Studio 开启了 API 鉴权',
+ lm_unloaded:'模型已卸载',lm_loading:'加载中 {0}',lm_unloading:'卸载中…',lm_loaded:'已加载',lm_took:'用时 {0} 秒',lm_load:'加载',lm_unload:'卸载',lm_err:'失败：{0}',lm_load_x:'加载 {0}',lm_ask:'正在生成，换成 {0} 会中断它',lm_swap:'换',lm_none:'LM Studio 里还没有模型',lm_listing:'读取模型列表…',
+ le_no_model:'LM Studio 里没找到这个模型',le_server_down:'LM Studio 服务启动失败',le_no_lms:'找不到 lms 命令',le_auth:'LM Studio 开启了 API 鉴权',
  generating:'生成中',estimated:'生成中 · 估算',idle:'空闲',not_loaded:'未加载',no_logs:'没找到本地模型日志',vram:'显存 {0}/{1}G',
  a_out_local:'{0} 快用完了，简单任务交给本地',a_out_other:'{0} 快用完了，{1} 还剩 {2}%',a_out:'{0} 5 小时额度快用完了',a_fast:'{0} 偏快，预计 {1} 用完',a_week:'{0} 本周额度只剩 {1}%',a_vram:'显存快满了，可能溢出变慢',
  h_display:'显示位置',opt_display:'放在',d_desktop:'桌面',d_taskbar:'任务栏',d_tray:'托盘',opt_tbstyle:'任务栏样式',tbs_stack:'双行',tbs_row:'单行',tbs_ring:'环形',
@@ -386,8 +402,8 @@ en:{setup_hint:'Click to set up',empty:'Nothing selected to show yet.',open_sett
  sw_unsaved:'Current login is not saved yet',sw_nologin:'Sign in to Codex, pick a workspace, then come back to save',sw_auth:'Not a ChatGPT login, cannot switch',sw_confirm:'This closes Codex and interrupts running tasks',
  sw_e_cockpit:'Quit Cockpit Tools first: it competes for the same tokens',sw_e_foreign:'A Codex CLI is still running, end it first',sw_e_unsaved:'Save the current login first',sw_e_auth_unknown:'Not a ChatGPT login, nothing changed',sw_e_close_failed:'Could not close Codex, nothing switched',sw_e_slot_unreadable:'This identity cannot be read, sign in again',sw_e_no_login:'Not signed in',sw_e_running:'Codex is running',sw_e_failed:'Failed, see error.log',
  e_not_logged_in:'Claude Code not logged in',e_token_expired:'token expired · run claude once',e_refresh_failed:'token refresh failed · run claude to log in',e_network:'network error, retrying',e_http:'usage API HTTP {0}',
- lm_unloaded:'model unloaded',lm_loading:'loading {0}',lm_unloading:'unloading…',lm_loaded:'loaded',lm_took:'took {0}s',lm_other:'loaded: {0}',lm_load:'Load',lm_unload:'Unload',lm_err:'failed: {0}',
- le_no_model:'Flash-Next not found in LM Studio',le_server_down:'LM Studio server did not start',le_no_lms:'lms command not found',le_auth:'LM Studio API auth is on',
+ lm_unloaded:'model unloaded',lm_loading:'loading {0}',lm_unloading:'unloading…',lm_loaded:'loaded',lm_took:'took {0}s',lm_load:'Load',lm_unload:'Unload',lm_err:'failed: {0}',lm_load_x:'Load {0}',lm_ask:'Generating — switching to {0} interrupts it',lm_swap:'Switch',lm_none:'No models in LM Studio yet',lm_listing:'Reading models…',
+ le_no_model:'Model not found in LM Studio',le_server_down:'LM Studio server did not start',le_no_lms:'lms command not found',le_auth:'LM Studio API auth is on',
  generating:'generating',estimated:'generating · est.',idle:'idle',not_loaded:'not loaded',no_logs:'no local model logs found',vram:'VRAM {0}/{1}G',
  a_out_local:'{0} is almost out — use the local model for simple tasks',a_out_other:'{0} is almost out — {1} has {2}% left',a_out:'{0} 5-hour limit almost used up',a_fast:'{0} is burning fast — out by {1}',a_week:'{0} has only {1}% of its weekly limit left',a_vram:'VRAM almost full — may slow down',
  h_display:'Where to show',opt_display:'Show on',d_desktop:'Desktop',d_taskbar:'Taskbar',d_tray:'Tray',opt_tbstyle:'Taskbar style',tbs_stack:'Two lines',tbs_row:'One line',tbs_ring:'Rings',
@@ -541,13 +557,13 @@ function render(st){
     else if(w.eta)alerts.push(['warn',t('a_fast',nm,hm(w.eta))]);
     if(q.wk&&q.wk.used>=st.danger)alerts.push(['bad',t('a_week',nm,remPct(q.wk))]);}
   if(en.local){const L=st.local||{};const gen=!!L.generating,sp=gen?(L.speed||0):0;const C=st.lmctl,cs=C&&C.state;
-    const busy=cs==='loading'||cs==='unloading',up=C?(cs==='loaded'||cs==='other'):L.loaded;
+    const busy=cs==='loading'||cs==='unloading',up=C?cs==='loaded':L.loaded;
     $('lN').textContent=prettyModel(L.model);
     $('lD').className='dot '+(gen?'live':busy?'busy':(up?'ok':''));$('plD').className=$('lD').className;
     lmCtl(C);
     if((lmPrev==='loading'||lmPrev==='unloading')&&cs&&!busy&&!open){  // 加载 / 卸载做完了，卡片关着：弹通知
       if(C.error){const k='le_'+C.error;notify('local',t('n_lm_failed'),(I18N[LANG]||I18N.zh)[k]?t(k):C.error)}
-      else if(lmPrev==='loading')notify('local',t('n_loaded',prettyModel(short(C.key))||t('local_model')),C.last_load?t('lm_took',Math.round(C.last_load)):'');
+      else if(lmPrev==='loading')notify('local',t('n_loaded',C.key?lmName(C,C.key):t('local_model')),C.last_load?t('lm_took',Math.round(C.last_load)):'');
       else notify('local',t('n_unloaded'),'')}
     lmPrev=cs;
     $('lV').innerHTML=(L.ok?Math.round(sp):'—')+'<small>tok/s</small>';$('plV').textContent=L.ok?Math.round(sp):'—';
@@ -567,24 +583,55 @@ function render(st){
 }
 const mmss=s=>{s=Math.max(0,Math.round(+s||0));return Math.floor(s/60)+':'+p2(s%60)};
 const short=k=>String(k||'').split('/').pop().replace(/-gguf$/i,'');
+// 本地模型：状态行点开是 LM Studio 里的模型列表，点「加载」就换（先卸掉已加载的）。正在生成时先问一句
+let lmOpen=false,lmAsk=null;
+const gib=b=>{const g=(+b||0)/1073741824;return g?(g>=10?Math.round(g):g.toFixed(1))+'G':''};  // 和显存一样按 GiB
+const lmName=(C,k)=>{const m=C&&(C.models||[]).find(x=>x.key===k);return m?m.name:prettyModel(short(k))};
+const lmLast=C=>C&&C.last&&(C.models||[]).some(m=>m.key===C.last)?C.last:null;
 function lmCtl(C){
-  const box=$('lC');box.classList.toggle('hide',!C);if(!C)return;
-  const s=C.state,b=$('lCb');let txt;
+  const box=$('lC');box.classList.toggle('hide',!C);if(!C){lmList(null);return}
+  const s=C.state,b=$('lCb'),busy=s==='loading'||s==='unloading';let txt;
   if(s==='loading')txt=t('lm_loading',mmss(C.elapsed));
   else if(s==='unloading')txt=t('lm_unloading');
   else if(s==='loaded')txt=t('lm_loaded')+(C.last_load?' · '+t('lm_took',Math.round(C.last_load)):'');
-  else if(s==='other')txt=t('lm_other',(C.loaded||[]).map(short).join(', '));
   else txt=t('lm_unloaded');
-  const err=C.error&&s!=='loading'&&s!=='unloading';
+  const err=C.error&&!busy;
   if(err){const k='le_'+C.error;txt=t('lm_err',(I18N[LANG]||I18N.zh)[k]?t(k):C.error)}
   box.classList.toggle('err',!!err);const cs=$('lCs');cs.textContent=txt;cs.dataset.tip=cs.scrollWidth>cs.clientWidth?txt:'';
-  b.disabled=s==='loading'||s==='unloading';
-  b.textContent=(s==='loaded'||s==='other'||s==='unloading')?t('lm_unload'):t('lm_load');
+  $('lCf').classList.toggle('on',lmOpen);
+  b.disabled=busy;
+  const up=s==='loaded'||s==='unloading',last=up||busy?null:lmLast(C);
+  b.textContent=up?t('lm_unload'):t('lm_load');
+  b.dataset.tip=last?t('lm_load_x',lmName(C,last)):'';  // 没加载时「加载」= 加载上次的那个（卡片标题上的）
+  lmList(C);
 }
-async function runLocal(unload){const C=S&&S.lmctl;if(!C||C.state==='loading'||C.state==='unloading')return;
-  C.state=unload?'unloading':'loading';C.elapsed=0;C.error=null;render(S);
-  const r=await api(unload?'local_unload':'local_load');if(r&&S){S.lmctl=r;render(S)}}
-$('lCb').onclick=()=>{const C=S&&S.lmctl;if(C)runLocal(C.state==='loaded'||C.state==='other')};
+function lmList(C){
+  const list=$('lL'),on=!!C&&lmOpen;list.classList.toggle('hide',!on);
+  if(!on){if(list.dataset.h){list.dataset.h='';list.innerHTML=''}return}
+  const busy=C.state==='loading'||C.state==='unloading',gen=!!(S&&S.local&&S.local.generating),ms=C.models||[];
+  if(lmAsk&&(!gen||busy||!ms.some(m=>m.key===lmAsk)))lmAsk=null;  // 生成完了 / 已经在换了：不用再问
+  const html=ms.length?ms.map(m=>{
+    if(lmAsk===m.key)return '<div class="lra"><span>'+esc(t('lm_ask',m.name))+'</span><span class="sa"><button data-a="yes" data-k="'+esc(m.key)+'">'+t('lm_swap')+'</button><button data-a="no">'+t('sw_no')+'</button></span></div>';
+    const tgt=C.state==='loading'&&C.target===m.key,cur=m.loaded&&C.state!=='loading';  // 加载新的之前旧的已经卸掉了
+    const act=tgt?'<span>'+mmss(C.elapsed)+'</span>':cur?'<span>'+t('sw_cur')+'</span>':'<button data-a="load" data-k="'+esc(m.key)+'"'+(busy?' disabled':'')+'>'+t('lm_load')+'</button>';
+    const info=[m.params,m.quant,gib(m.size)].filter(Boolean).join(' · ');
+    return '<div class="lr'+(cur||tgt?' cur':'')+'"><span class="dot '+(tgt?'busy':cur?'ok':'')+'"></span><span class="sl" data-tip="'+esc(m.name+(info?'\n'+info:''))+'">'+esc(m.name)+'</span><span class="lz">'+gib(m.size)+'</span><span class="sa">'+act+'</span></div>'}).join('')
+    :'<p class="note">'+t(C.listing?'lm_listing':'lm_none')+'</p>';
+  if(list.dataset.h!==html){list.dataset.h=html;list.innerHTML=html}  // 内容没变不重建，免得点到一半按钮被换掉
+}
+function lmShow(v){lmOpen=v;lmAsk=null;if(v)api('local_models').then(r=>{if(r&&S){S.lmctl=r;render(S)}});if(S)render(S)}
+function pickLocal(k){const C=S&&S.lmctl;if(!C)return;
+  if(S.local&&S.local.generating&&C.state==='loaded'){lmOpen=true;lmAsk=k;render(S)}else runLocal(false,k)}
+async function runLocal(unload,key){const C=S&&S.lmctl;if(!C||C.state==='loading'||C.state==='unloading')return;
+  if(!unload&&!key&&!lmLast(C)){lmShow(true);return}  // 不知道该加载哪个：打开列表让用户选
+  lmAsk=null;C.state=unload?'unloading':'loading';C.target=unload?null:(key||C.last);C.elapsed=0;C.error=null;render(S);
+  const r=await api(unload?'local_unload':'local_load',...(unload?[]:[key||null]));if(r&&S){S.lmctl=r;render(S)}}
+$('lCb').onclick=()=>{const C=S&&S.lmctl;if(C)runLocal(C.state==='loaded')};
+$('lCf').onclick=()=>lmShow(!lmOpen);
+$('lL').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.disabled)return;const a=b.dataset.a;
+  if(a==='load')pickLocal(b.dataset.k);
+  else if(a==='yes')runLocal(false,b.dataset.k);
+  else if(a==='no'){lmAsk=null;if(S)render(S)}});
 // ---- 任务栏上的条（body.m-tb）。三种样式用同一份数据；量尺 #tbm 把三种都排一遍，宽度告诉 Python（tb_need），由它决定放哪种
 function applyUI(u){if(!u)return;const b=document.body,prev=UI.display,k=JSON.stringify(u);if(k===uiKey)return;uiKey=k;UI=u;
   b.classList.toggle('m-tb',u.display==='taskbar');b.classList.toggle('m-tr',u.display==='tray');b.classList.toggle('m-tbl',u.tb_dark===false);
@@ -603,7 +650,7 @@ function stripItems(st,Q,alt){
     else if(k==='codex'&&alt&&(q.lv==='warn'||q.lv==='bad'))it.badge=true;  // 另一个身份还有余量：只提示，不自动切
     items.push(it)}
   if(en.local){const L=st.local||{},C=st.lmctl,cs=C&&C.state,gen=!!L.generating,busy=cs==='loading'||cs==='unloading';
-    const up=C?(cs==='loaded'||cs==='other'):L.loaded;
+    const up=C?cs==='loaded':L.loaded;
     const it={k:'local',local:true,n:t('k_local'),v:L.ok?String(Math.round(gen?(L.speed||0):0)):'—',lv:gen?'live':busy?'busy':(up?'ok':''),spk:L.timeline};
     if(busy){it.n=t(cs==='loading'?'k_loading':'k_unloading');it.st=cs==='loading'?mmss(C.elapsed):'…';it.ind=true}
     else if(C&&!up){it.off=true;it.v=t('k_off')}
@@ -664,7 +711,11 @@ function focusSec(k){const el=$({claude:'sC',codex:'sX',local:'sL'}[k]);if(!el||
 window.menuSwitch=async id=>{await pullSw();if(!SW||!SW.enabled||swBusy)return;swErr='';
   if(SW.running){swAsk={kind:'go',id};await window.trayOpen('codex',true);if(S)render(S)}  // 要关 Codex：在卡片里确认，和点「切换」一样
   else swRun('codex_switch',id,false)};
-window.menuLocal=kind=>runLocal(kind==='unload');
+window.menuLocal=async(kind,key)=>{  // 右键菜单：选模型 / 要确认的在卡片里做，其余直接做
+  if(kind==='unload')return runLocal(true);
+  const ask=kind==='load'&&S&&S.local&&S.local.generating;
+  if(kind==='models'||ask){await window.trayOpen('local',true);lmShow(true);if(ask&&key){lmAsk=key;if(S)render(S)}return}
+  runLocal(false,key)};
 document.addEventListener('contextmenu',e=>{e.preventDefault();hideTip();hideTbTip();api('context_menu')});
 const SRC=[['claude','src_claude'],['codex','src_codex'],['local','src_local'],['gpu','src_gpu']];
 function detText(k,d){d=d||{status:'missing'};if(k==='local'&&d.status==='ok')return t('d_local_ok',(d.sources||[]).map(x=>x.name).join(' / '));return t('d_'+k+'_'+d.status)}
@@ -725,7 +776,7 @@ function fit(){if(document.body.classList.contains('m-tr')&&!open)return Promise
 async function setOpen(v){if(open===v)return;open=v;
   if(v){hideTbTip();if(!hover)leftAt=Date.now()+1500;pullSw();  // 点开（不是悬停开）的：鼠标一直没进来也给 4 秒
     if(UI.display==='desktop'){const i=await api('init');if(i)document.body.classList.toggle('up',!!i.up)}}
-  else{hideTip();if(view==='set')showView('main');if(swOpen){swOpen=null;if(S)render(S)}}
+  else{hideTip();if(view==='set')showView('main');if(swOpen||lmOpen){swOpen=null;lmOpen=false;lmAsk=null;if(S)render(S)}}
   document.body.classList.toggle('open',v);if(tipEl&&$('tip').classList.contains('on'))placeTip();
   requestAnimationFrame(async()=>{await fit();api('card',v)})}  // 窗口先按新大小摆好，仅托盘模式下再显示 / 藏起来
 // 提示浮窗（代替系统 title 黑框）：内容写在 data-tip 里。只画在现有窗口内，不改窗口大小（每次改大小 WebView 都会闪一帧）
@@ -756,7 +807,7 @@ function scheduleOpen(){clearTimeout(openTimer);const can=UI.display==='taskbar'
 document.body.addEventListener('mouseenter',()=>{hover=true;scheduleOpen()});
 document.body.addEventListener('mouseleave',()=>{hover=false;clearTimeout(openTimer);leftAt=Date.now()});
 // 鼠标离开 2.5 秒后收起；固定了、正在切号 / 等确认、模型加载中时不收
-function keepOpen(){const C=S&&S.lmctl;return pinned||swBusy||!!swAsk||!!(C&&(C.state==='loading'||C.state==='unloading'))}
+function keepOpen(){const C=S&&S.lmctl;return pinned||swBusy||!!swAsk||!!lmAsk||!!(C&&(C.state==='loading'||C.state==='unloading'))}
 setInterval(()=>{if(open&&!hover&&!keepOpen()&&Date.now()-leftAt>2500)setOpen(false)},300);
 $('pill').addEventListener('mousedown',e=>{if(e.button!==0)return;dragging=true;downAt=[e.screenX,e.screenY];clearTimeout(openTimer);BD.follow=!!BD.base});
 // 拖动时 pywebview 让窗口跟着鼠标走，窗口位移就是鼠标位移：亚克力的底图先按这个反着挪，松手吸附后由 Python 给准确位置

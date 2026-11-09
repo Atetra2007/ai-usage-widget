@@ -7,7 +7,7 @@
 
 English | [中文](README.md) · [Download the latest version](https://github.com/Atetra2007/ai-usage-widget/releases/latest) · [Changelog](CHANGELOG.md)
 
-A Windows widget that shows your **Claude** and **Codex** usage limits, plus the generation speed and token usage of your **local LLM** (Bionic / LM Studio). Float it on the desktop, put it on the taskbar, or keep it as tray icons only. It warns you before you run out and suggests where to go next, and you can switch between Codex accounts or workspaces by hand, without logging out and back in.
+A Windows widget that shows your **Claude** and **Codex** usage limits, plus the generation speed and token usage of your **local LLM** (Bionic / LM Studio). Float it on the desktop, put it on the taskbar, or keep it as tray icons only. It warns you before you run out and suggests where to go next, and you can switch between Codex accounts or workspaces by hand (without logging out and back in) and between the local models in LM Studio with one click.
 
 > **New in v1.2.1**: taskbar and tray display positions, a right-click menu and completion notifications; saved Codex accounts can be deleted in settings; fixed usage of one Codex account also being counted on another. [Full changelog](CHANGELOG.md)
 
@@ -37,7 +37,8 @@ A Windows widget that shows your **Claude** and **Codex** usage limits, plus the
 **Less clicking**
 
 - **Manual Codex account switching** (off by default): save a few accounts or workspaces and switch with one click; conversations, projects and settings stay shared. The list is named after your workspaces and shows the 5-hour and weekly usage of each. Accounts you no longer use can be deleted in settings. Logins are encrypted on your PC, and it only switches when you click, never automatically based on usage. [How to use it](#manual-codex-account-switching)
-- **Right-click menu**: right-click the widget or a tray icon to switch Codex identities, load or unload the local model, or change where it's shown, without opening the card. When the card is closed, a system notification tells you when a switch or a model load is done.
+- **Local model switching**: click the local model's status line in the card to list every model in LM Studio (even with its server off), and click "Load" to switch: the model in use is unloaded first, and the new one loads with the settings saved for it in LM Studio. If it's generating, you're asked first. When nothing is loaded, "Load" loads the last one you used.
+- **Right-click menu**: right-click the widget or a tray icon to switch Codex identities, switch or unload the local model, or change where it's shown, without opening the card. When the card is closed, a system notification tells you when a switch or a model load is done.
 - **Auto-detect + choose what to show**: on first launch it finds the tools you have; only checked items appear, and a single item shows extra detail. Optional start with Windows.
 
 <p align="center"><img src="docs/settings_en.png" width="380" alt="Settings"></p>
@@ -60,6 +61,7 @@ Requirements: Windows 11 (Windows 10 works but transparency may look different) 
 | Claude tokens today | Counts Claude Code usage only (claude.ai / desktop chats aren't logged locally; the limit percentage is shared across all of them). |
 | Codex | Install and sign in to Codex (CLI or app); sessions appear after first use. Weekly-only plans are shown as a weekly limit. By default the widget also uses your Codex login to query live usage (turn off "Live Codex usage" in settings). |
 | Local model | Run a GGUF model with [LM Studio Bionic](https://lmstudio.ai) or LM Studio. Other llama.cpp servers: add their log folder to `local_log_dirs` in `settings.json`. |
+| Switching local models | LM Studio (Bionic runs on its engine too). The widget lists, loads and unloads models through LM Studio's local endpoint (`127.0.0.1:1234`) and its bundled `lms` command, and starts the server if it's off. Models load with the settings saved for them in LM Studio. |
 | VRAM | NVIDIA GPU (via `nvidia-smi`). |
 
 ## Manual Codex account switching
@@ -91,6 +93,8 @@ The percentages show how much is **left**, turning yellow below 30% and red belo
 - **Two Codex accounts' usage goes up together**: in v1.2.0 and earlier, an account that had just started a window and an idle one could be taken for the same account, so usage of the one in use was also counted on the idle one. Update to v1.2.1; the wrong numbers are cleared the next time the idle account is checked.
 - **Switching says "A Codex CLI is still running"**: `codex` is still open in a terminal, and the widget won't close it for you. End it, then switch.
 - **Codex asks me to sign in after switching**: that identity's token is no longer valid (unused for too long, or used by another tool). Sign in to the same account and workspace, then click "Save" in the widget to update it. Encrypted backups are in `codex_vault\backups` in the data folder; copy one to `codex_vault\<the ID at the end of its name>.dpapi` to restore it.
+- **The local model list is empty**: the list comes from LM Studio's bundled `lms` command (`%USERPROFILE%\.lmstudio\bin\lms.exe`, installed once you've opened LM Studio); without it, the list can only be read while LM Studio's server is running. A newly downloaded model shows up once LM Studio itself can see it.
+- **Changing the context length and other load settings**: change the model's default load settings under My Models in LM Studio; the widget uses them the next time it loads that model.
 - **Port 8765 is already in use**: change `http_port` in `settings.json`, or set `http_enabled` to `false`.
 
 ## Privacy & notes
@@ -101,11 +105,12 @@ The percentages show how much is **left**, turning yellow below 30% and red belo
 - Claude and Codex usage come from **undocumented endpoints** used by their official clients; they may change or stop working.
 - When the access token expires, the widget refreshes it the way Claude Code does and writes it back to `~/.claude/.credentials.json` (backed up to `.credentials.json.bak` first). Rarely, refreshing at the same moment as Claude Code may require logging in again. You can turn this off in settings; you'll then be asked to run `claude` once when the token expires.
 - Exact live token speed needs llama.cpp's `/slots` endpoint. Bionic's built-in server requires a key, so while generating the widget shows the average of recent replies (marked "est.") and updates with the real speed when each reply finishes.
+- Listing, loading and unloading local models only talks to LM Studio on your PC (its endpoint on `127.0.0.1` and the `lms` command), never the internet.
 - Not affiliated with Anthropic, OpenAI or LM Studio.
 
 ## Where data lives
 
-- exe: `%LOCALAPPDATA%\AIUsageWidget` (settings, window position, daily history, logs; encrypted logins for account switching are in `codex_vault`). Put an empty `portable.txt` next to the exe for portable mode (data in `data\` next to it).
+- exe: `%LOCALAPPDATA%\AIUsageWidget` (settings, window position, daily history, logs; encrypted logins for account switching are in `codex_vault`; the remembered local model list and last used model are in `lmctl.json`). Put an empty `portable.txt` next to the exe for portable mode (data in `data\` next to it).
 - Source: `data\` in the repo (git-ignored).
 - Local JSON endpoint: `http://127.0.0.1:8765/status.json` (`http_lan: true` in `settings.json` to expose it on your LAN).
 

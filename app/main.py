@@ -84,7 +84,7 @@ class Engine:
         self.local = None
         self._make_local()
         self.gpu = None
-        self.lmctl = P_lmctl.LMControl()  # 本地模型手动加载 / 卸载
+        self.lmctl = P_lmctl.LMControl(state_path=os.path.join(DATA, "lmctl.json"))  # 本地模型加载 / 卸载 / 切换
         self.detect = S.detect_all(st.data)
         self.lock = threading.Lock()
         self.state = {}
@@ -875,8 +875,8 @@ class Api:
     def _tray_menu(self, cmd, arg):
         if cmd == "switch":
             run_js(self, f"window.menuSwitch&&menuSwitch({json.dumps(arg)})", 5)
-        elif cmd in ("load", "unload"):
-            run_js(self, f"window.menuLocal&&menuLocal({json.dumps(cmd)})", 5)
+        elif cmd in ("load", "unload", "models"):
+            run_js(self, f"window.menuLocal&&menuLocal({json.dumps(cmd)},{json.dumps(arg)})", 5)
         elif cmd == "card":
             if self._mode == "tray":
                 self._tray_anchor = None
@@ -888,9 +888,14 @@ class Api:
         elif cmd == "quit":
             self.quit()
 
-    # ---- 本地模型加载 / 卸载
-    def local_load(self):
-        ENGINE.lmctl.load()
+    # ---- 本地模型加载 / 卸载 / 切换
+    def local_load(self, key=None):
+        ENGINE.lmctl.load(key)
+        return ENGINE.lmctl.build()
+
+    def local_models(self):
+        """展开模型列表时调：后台用 `lms ls` 刷新一次列表（一分钟内刷过就不跑）。"""
+        ENGINE.lmctl.refresh_models()
         return ENGINE.lmctl.build()
 
     def local_unload(self):

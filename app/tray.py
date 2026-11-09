@@ -32,7 +32,7 @@ T = {
            "alt": "{0} 还剩 {1}%", "other": "其他账号", "local": "本地模型", "generating": "生成中", "idle": "空闲",
            "unloaded": "模型未加载", "loading": "加载中 {0}", "unloading": "卸载中…", "vram": "显存 {0}/{1}G", "no_logs": "没找到本地模型日志",
            "m_codex": "Codex · 当前：{0}", "m_unsaved": "还没保存", "m_switch_to": "切换到", "m_manage": "管理身份…",
-           "m_local": "本地模型 · {0}", "m_loaded": "已加载 {0}", "m_load": "加载 Flash-Next", "m_swap": "换成 Flash-Next",
+           "m_local": "本地模型 · {0}", "m_loaded": "已加载 {0}", "m_pick": "切换模型", "m_load_pick": "加载模型", "m_pick_card": "选择模型…",
            "m_unload": "卸载", "m_unload_all": "全部卸载", "m_refresh": "刷新", "m_settings": "设置…", "m_display": "显示位置",
            "d_desktop": "桌面", "d_taskbar": "任务栏", "d_tray": "托盘", "m_quit": "退出"},
     "en": {"reset_in": "resets in {0}", "window_reset": "window reset", "weekly": "week {0}%", "week_only": "weekly limit", "m": "{0}m",
@@ -41,7 +41,7 @@ T = {
            "unloaded": "model not loaded", "loading": "loading {0}", "unloading": "unloading…", "vram": "VRAM {0}/{1}G",
            "no_logs": "no local model logs found",
            "m_codex": "Codex · current: {0}", "m_unsaved": "not saved", "m_switch_to": "Switch to", "m_manage": "Manage identities…",
-           "m_local": "Local model · {0}", "m_loaded": "{0} loaded", "m_load": "Load Flash-Next", "m_swap": "Switch to Flash-Next",
+           "m_local": "Local model · {0}", "m_loaded": "{0} loaded", "m_pick": "Switch model", "m_load_pick": "Load model", "m_pick_card": "Choose model…",
            "m_unload": "Unload", "m_unload_all": "Unload all", "m_refresh": "Refresh", "m_settings": "Settings…",
            "m_display": "Show on", "d_desktop": "Desktop", "d_taskbar": "Taskbar", "d_tray": "Tray", "m_quit": "Quit"},
 }
@@ -147,6 +147,17 @@ def pretty_model(m):
     return re.sub(r"-(UD-)?(I?Q\d.*|F16|BF16|MXFP4.*)$", "", m or "", flags=re.I)
 
 
+def lm_name(C, key):
+    """模型 key 在列表里的名字（和卡片里一样），找不到就用 key 凑一个。"""
+    m = next((x for x in (C or {}).get("models") or [] if x.get("key") == key), None)
+    return m["name"] if m else pretty_model((key or "").split("/")[-1])
+
+
+def gib(b):
+    g = (b or 0) / 1073741824  # 和显存一样按 GiB
+    return f"{round(g)}G" if g >= 10 else f"{g:.1f}G"
+
+
 def best_other(d, st):
     """其他账号里额度最充足的那个 (名字, 剩余 %)，用来提示可以切过去。"""
     best = None
@@ -190,7 +201,7 @@ def local_state(st):
     L, C = st.get("local") or {}, st.get("lmctl")
     cs = C.get("state") if C else None
     gen, busy = bool(L.get("generating")), cs in ("loading", "unloading")
-    up = cs in ("loaded", "other") if C else bool(L.get("loaded"))
+    up = cs == "loaded" if C else bool(L.get("loaded"))
     return L, C, cs, gen, busy, up
 
 
@@ -506,21 +517,25 @@ class Tray:
             sep(root)
         if en.get("local") and st.get("lmctl"):
             L, C, cs, gen, busy, up = local_state(st)
+            models, loaded = C.get("models") or [], C.get("loaded") or []
             if busy:
                 e = int(C.get("elapsed") or 0)
                 state = Ls["loading"].format(f"{e // 60}:{e % 60:02d}") if cs == "loading" else Ls["unloading"]
             elif up:
-                state = Ls["m_loaded"].format(pretty_model((C.get("loaded") or [""])[0].split("/")[-1]) or pretty_model(L.get("model")))
+                state = Ls["m_loaded"].format(", ".join(lm_name(C, k) for k in loaded) or pretty_model(L.get("model")))
             else:
                 state = Ls["unloaded"]
             add(root, Ls["m_local"].format(state))
-            if cs == "loaded":
-                add(root, Ls["m_unload"], ("unload", None))
-            elif cs == "other":
-                add(root, Ls["m_swap"], ("load", None))
-                add(root, Ls["m_unload_all"], ("unload", None))
+            if models:  # 当前的打勾；换模型时先卸掉已加载的，正在生成的话在卡片里确认
+                sub = u32.CreatePopupMenu()
+                for m in models:
+                    add(sub, m["name"] + (f"\t{gib(m.get('size'))}" if m.get("size") else ""),
+                        None if busy or m.get("loaded") else ("load", m["key"]), checked=bool(m.get("loaded")))
+                u32.AppendMenuW(root, MF_POPUP | (MF_GRAYED if busy else 0), sub, Ls["m_pick" if up else "m_load_pick"])
             elif not busy:
-                add(root, Ls["m_load"], ("load", None))
+                add(root, Ls["m_pick_card"], ("models", None))  # 列表还没读到：打开卡片里的列表（会去读）
+            if up and not busy:
+                add(root, Ls["m_unload_all" if len(loaded) > 1 else "m_unload"], ("unload", None))
             sep(root)
         add(root, Ls["m_refresh"], ("refresh", None))
         add(root, Ls["m_settings"], ("card", "set"))
