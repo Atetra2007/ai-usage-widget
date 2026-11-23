@@ -88,7 +88,7 @@
 
 账号换了、某个号不再用：在设置里点开「已保存的账号」，在那个号后面点「删除」，再确认一次。正在用的号不能删，先切到别的号。删掉的登录信息会先放进 `codex_vault\backups`，删错了可以按下面「切号后 Codex 要求重新登录」里的办法恢复。
 
-列表显示的百分比是**剩余**额度，剩不到 30% 变黄，剩不到 10% 变红（阈值可在 `settings.json` 改，`warn_percent` / `danger_percent` 按已用算）。没登录的身份约 10 分钟查一次额度，令牌过期后显示上次的值。
+列表显示的百分比是**剩余**额度，剩不到 30% 变黄，剩不到 10% 变红（阈值可在 `settings.json` 改，`warn_percent` / `danger_percent` 按已用算）。没登录的身份约 10 分钟查一次额度。保存着、没在用的身份，访问令牌还剩不到 2 天时小组件会自动换新（开机时和平时都会检查），切过去就不会显示「登录已过期」；设置 → 已保存的账号 → 「刷新全部令牌」可以立刻全部换新。正在用的号由 Codex 自己刷新，小组件不碰。别的切换工具里也存着同一个号、或 Cockpit Tools 开着时不换，免得抢同一份 refresh token。
 
 > 不要在 Codex 里点「退出登录」，那会吊销令牌，这个身份就得重新登录。切号只是省去重新登录，请遵守 OpenAI 的条款，不要用它规避用量限制或与他人共用账号；是否合规由你自己负责。
 
@@ -111,7 +111,7 @@
 ## 隐私与说明
 
 - **所有数据都在你的电脑上。** 网络请求只有两个：向 Anthropic 查询 Claude 额度（`api.anthropic.com`），向 OpenAI 查询 Codex 额度（`chatgpt.com`，Codex 的 `/status` 用的同一个接口）。打开「Codex 手动切号」后，还会向 `chatgpt.com` 查一下空间名（Codex 桌面版用的同一个接口，每个身份大约一天一次）。没有任何统计上报。
-- Codex 额度查询只读取登录令牌，不会刷新或改写 `auth.json` 和切换工具里的任何文件，令牌也不会写进小组件的数据文件（`codex_accounts.json` 只存账号邮箱和额度）。不想联网查询可以在设置里关掉「Codex 实时额度」，只读本机会话日志；不想读取切换工具里的账号，把 `settings.json` 的 `codex_other_accounts` 设为 `false`。
+- Codex 额度查询只读取登录令牌，不会刷新或改写 `auth.json` 和切换工具里的任何文件（只有打开「Codex 手动切号」时，小组件会给 `codex_vault` 里保存着、没在用的身份换新令牌，请求只发给 `auth.openai.com`），令牌也不会写进小组件的数据文件（`codex_accounts.json` 只存账号邮箱和额度）。不想联网查询可以在设置里关掉「Codex 实时额度」，只读本机会话日志；不想读取切换工具里的账号，把 `settings.json` 的 `codex_other_accounts` 设为 `false`。
 - 只有打开「Codex 手动切号」并点按钮时，小组件才会改写 `auth.json`。保存的登录信息用 Windows DPAPI 加密放在数据目录的 `codex_vault`，绑定当前 Windows 用户：文件被拷走也解不开，但以你的身份运行的程序可以解密。正在使用的 `auth.json` 仍是 Codex 自己的明文文件。令牌不会上传到除 OpenAI 以外的地方，也不会出现在 `/status.json` 里。切号只是省去重新登录，请遵守 OpenAI 的条款，不要用它规避用量限制或与他人共用账号。
 - Claude 和 Codex 的额度接口都是官方客户端内部使用的**非公开接口**，随时可能变化或失效。
 - 访问令牌过期时，小组件默认按 Claude Code 的方式刷新并写回 `~/.claude/.credentials.json`（写前会备份为 `.credentials.json.bak`）。极少数情况下和 Claude Code 同时刷新可能需要重新登录一次；不想要可以在设置里关掉，关掉后令牌过期时会提示你运行一次 `claude`。

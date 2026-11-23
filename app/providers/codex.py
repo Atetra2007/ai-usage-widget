@@ -466,6 +466,7 @@ class CodexCollector:
         self.found_at = 0
         self._found_cfg = None
         self.vault_keys = set()  # 切号功能保存的身份，界面上优先显示
+        self.elsewhere = None    # 别的切换工具里存着的号（key_id）；还没扫过是 None
         self.next_poll = {}
         self.tok = {}
         self.err = {}
@@ -619,17 +620,18 @@ class CodexCollector:
         o = self.opts() or {}
         cfg = (bool(o.get("others", True)), tuple(o.get("extra") or ()))
         if not cfg[0]:
-            self.found, self.found_paths, self.vault_keys = {}, {}, set()
+            self.found, self.found_paths, self.vault_keys, self.elsewhere = {}, {}, set(), set()
             return
         if not force and cfg == self._found_cfg and now() - self.found_at < DISCOVER_EVERY:
             return
-        found, paths = {}, {}
+        found, paths, elsewhere = {}, {}, set()
         me = os.path.normcase(os.path.abspath(self.auth_path))
         for path in candidate_files(cfg[1], self.home):
             if os.path.normcase(os.path.abspath(path)) == me:
                 continue
             for ident in read_identities(path):
                 k = ident["key"]
+                elsewhere.add(key_id(k))
                 if k not in found or (ident.get("exp") or 0) > (found[k].get("exp") or 0):
                     found[k] = ident
                     paths[k] = path
@@ -641,7 +643,7 @@ class CodexCollector:
             if k not in found or (ident.get("exp") or 0) > (found[k].get("exp") or 0):
                 found[k] = ident
                 paths[k] = "codex_vault"
-        self.vault_keys = vault_keys
+        self.vault_keys, self.elsewhere = vault_keys, elsewhere
         self.found, self.found_paths, self.found_at, self._found_cfg = found, paths, now(), cfg
         with self.lock:
             for k, ident in found.items():

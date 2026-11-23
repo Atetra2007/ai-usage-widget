@@ -13,7 +13,7 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "app"))
 
 from providers import codex_switch as sw  # noqa: E402
-from providers.codex import AUTH_CLAIM, identity, key_id, parse_workspace_name  # noqa: E402
+from providers.codex import AUTH_CLAIM, identity, jwt_payload, key_id, parse_workspace_name  # noqa: E402
 
 
 def jwt(payload):
@@ -606,6 +606,172 @@ class WorkspaceNames(Base):
         self.s.fetch_name = lambda ident: None
         self.s.refresh_names()
         self.assertEqual(self.labels()[s], before)
+
+
+class RefreshTokens(Base):
+    """保存着、没在用的身份由小组件换新令牌；正在用的号留给 Codex。全部用假的换令牌函数，不联网。"""
+
+    def setUp(self):
+        super().setUp()
+        self.calls, self.reply = [], None
+        self.s.refresher = self._refresh
+
+    def _refresh(self, tokens):
+        self.calls.append(tokens["refresh_token"])
+        if isinstance(self.reply, Exception):
+            raise self.reply
+        if self.reply is not None:
+            return self.reply
+        # 服务器换给的新令牌：访问令牌带新的到期时间，refresh token 也换新
+        p = jwt_payload(tokens["access_token"])
+        p["exp"], p["serial"] = 4100000000, p.get("serial", 0) + 100
+        return {"access_token": jwt(p), "refresh_token": tokens["refresh_token"] + "-new", "id_token": tokens["id_token"]}
+
+    def save_with_exp(self, pair, exp):
+        d = json.loads(auth(*pair))
+        p = jwt_payload(d["tokens"]["access_token"])
+        p["exp"] = exp
+        d["tokens"]["access_token"] = jwt(p)
+        with open(self.auth_path, "wb") as f:
+            f.write(json.dumps(d).encode())
+        self.s.save_current()
+
+    def slot(self, pair):
+        return json.loads(self.s._read_slot(sid(pair)).decode())
+
+    def test_force_refreshes_saved_not_current(self):
+        self.setup_two()  # 当前是 B
+        before = self.on_disk()
+        r = self.s.refresh_tokens(force=True)
+        self.assertEqual(r, {"refreshed": 1, "failed": 0, "relogin": 0})
+        self.assertEqual(len(self.calls), 1)
+        self.assertIn(A1[0], self.calls[0])
+        d = self.slot(A1)
+        self.assertTrue(d["tokens"]["refresh_token"].endswith("-new"))
+        self.assertIn("last_refresh", d)
+        self.assertEqual(self.on_disk(), before)  # auth.json 不动
+        self.assertNotIn("-new", self.slot(B)["tokens"]["refresh_token"])
+
+    def test_auto_only_when_close_to_expiry(self):
+        import time
+        self.save_with_exp(A1, int(time.time()) + 3 * 86400)   # 还有 3 天：不换
+        self.save_with_exp(A2, int(time.time()) + 3600)        # 1 小时后过期：换
+        self.login(B)
+        self.s.save_current()
+        r = self.s.refresh_due()
+        self.assertEqual(r["refreshed"], 1)
+        self.assertIn("ws-a2", self.calls[0])
+        self.assertIsNone(self.s.refresh_due())  # 刚查过：不到 REFRESH_CHECK 不再看
+        self.s._refresh_at = 0
+        self.assertEqual(self.s.refresh_due()["refreshed"], 0)  # 换过的已经是新令牌了
+
+    def test_skip_held_elsewhere(self):
+        self.setup_two()
+        r = self.s.refresh_tokens(force=True, skip={sid(A1)})
+        self.assertEqual(r["refreshed"], 0)
+        self.assertEqual(self.calls, [])
+
+    def test_dead_token_needs_relogin(self):
+        self.setup_two()
+        self.reply = sw.RefreshDead("refresh_token_reused")
+        r = self.s.refresh_tokens(force=True)
+        self.assertEqual(r["relogin"], 1)
+        st = {x["id"]: x for x in self.s.status()["slots"]}
+        self.assertTrue(st[sid(A1)]["relogin"])
+        self.assertFalse(st[sid(B)]["relogin"])
+        self.assertEqual(self.s.refresh_tokens(force=True)["relogin"], 0)  # 不再拿失效的令牌去试
+        self.assertEqual(len(self.calls), 1)
+        self.login(A1, serial=2)  # 重新登录后保存：恢复正常
+        self.s.save_current()
+        self.assertFalse({x["id"]: x for x in self.s.status()["slots"]}[sid(A1)]["relogin"])
+
+    def test_network_error_retries_later(self):
+        import time
+        self.save_with_exp(A1, int(time.time()) + 60)
+        self.login(B)
+        self.s.save_current()
+        self.reply = OSError("timed out")
+        self.assertEqual(self.s.refresh_tokens()["failed"], 1)
+        self.assertEqual(self.s.refresh_tokens()["failed"], 0)  # REFRESH_RETRY 内不重试
+        self.assertEqual(self.s.refresh_tokens(force=True)["failed"], 1)  # 一键刷新照样试
+        self.assertNotIn("-new", self.slot(A1)["tokens"]["refresh_token"])
+
+    def test_bad_reply_not_stored(self):
+        self.setup_two()
+        before = self.slot(A1)
+        self.reply = {"error": "x"}
+        self.assertEqual(self.s.refresh_tokens(force=True)["failed"], 1)
+        self.reply = {"access_token": jwt({"exp": 4100000000, AUTH_CLAIM: {"chatgpt_account_id": "other"}}),
+                      "id_token": jwt({"email": "c@x.test", AUTH_CLAIM: {"chatgpt_account_id": "other"}})}
+        self.assertEqual(self.s.refresh_tokens(force=True)["failed"], 1)  # 换回来认不出是这个号：不存
+        self.assertEqual(self.slot(A1), before)
+
+    def test_cockpit_running(self):
+        self.setup_two()
+        self.proc_list = [(1, "cockpit-tools.exe", "c:\\x\\cockpit-tools.exe", 0)]
+        self.assertEqual(self.s.refresh_tokens()["refreshed"], 0)
+        with self.assertRaises(sw.SwitchError) as c:
+            self.s.refresh_tokens(force=True)
+        self.assertEqual(c.exception.code, "cockpit")
+        self.assertEqual(self.calls, [])
+
+    def test_unknown_current_touches_nothing(self):
+        self.setup_two()
+        with open(self.auth_path, "wb") as f:
+            f.write(b"{half written")
+        self.assertEqual(self.s.refresh_tokens(force=True)["refreshed"], 0)
+        self.assertEqual(self.calls, [])
+
+    def test_no_login_refreshes_all(self):
+        self.setup_two()
+        os.remove(self.auth_path)  # 添加身份途中：两个都已保存，都不在用
+        self.assertEqual(self.s.refresh_tokens(force=True)["refreshed"], 2)
+
+
+class RefreshOAuth(unittest.TestCase):
+    """换令牌请求：发给 Codex 的地址，失效的 refresh token 报 RefreshDead，其他错误原样抛出。"""
+
+    def run_with(self, fn):
+        import urllib.request
+        orig = urllib.request.urlopen
+        urllib.request.urlopen = fn
+        try:
+            return sw.refresh_oauth({"refresh_token": "rt", "oauth_provenance": {"client_id": "app_x"}})
+        finally:
+            urllib.request.urlopen = orig
+
+    def http_error(self, code, body):
+        import io
+        import urllib.error
+        def fn(req, timeout=None):
+            raise urllib.error.HTTPError(req.full_url, code, "x", {}, io.BytesIO(body))
+        return fn
+
+    def test_request(self):
+        import io
+        seen = {}
+        def fn(req, timeout=None):
+            seen["url"], seen["body"], seen["method"] = req.full_url, json.loads(req.data), req.get_method()
+            return io.BytesIO(b'{"access_token": "a"}')
+        self.assertEqual(self.run_with(fn), {"access_token": "a"})
+        self.assertEqual(seen["url"], sw.REFRESH_URL)
+        self.assertEqual(seen["method"], "POST")
+        self.assertEqual(seen["body"]["client_id"], "app_x")
+        self.assertEqual(seen["body"]["grant_type"], "refresh_token")
+        self.assertEqual(seen["body"]["refresh_token"], "rt")
+
+    def test_dead_codes(self):
+        for code, body in ((401, b'{"error": {"code": "refresh_token_expired"}}'),
+                           (400, b'{"error": "invalid_grant"}'),
+                           (400, b'{"error": {"code": "refresh_token_reused"}}')):
+            with self.assertRaises(sw.RefreshDead):
+                self.run_with(self.http_error(code, body))
+
+    def test_other_errors_raise(self):
+        import urllib.error
+        for code in (400, 429, 500):
+            with self.assertRaises(urllib.error.HTTPError):
+                self.run_with(self.http_error(code, b'{"error": "rate"}'))
 
 
 if __name__ == "__main__":

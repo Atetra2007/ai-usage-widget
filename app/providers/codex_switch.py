@@ -2,9 +2,10 @@
 
 只做用户点按钮时的手动切换，没有按额度自动换号。安全上的约定：
   1. 保存的登录信息用 Windows DPAPI 加密（绑定当前 Windows 用户），只有正在用的 auth.json 是 Codex 自己的明文；
-  2. 永远不调用 Codex 的退出登录（它会吊销令牌），也不刷新令牌；
+  2. 永远不调用 Codex 的退出登录（它会吊销令牌）；正在用的号（auth.json）只由 Codex 自己刷新；
   3. Codex 和切换工具都会换新 refresh token，同一份不能两边用，所以 Codex 还在运行、或 Cockpit Tools
-     还开着时不动 auth.json；
+     还开着时不动 auth.json；保存着、没在用的身份由小组件自己换新令牌（refresh_tokens），
+     别的切换工具里也存着同一个号、或 Cockpit Tools 开着时不换；
   4. 当前是哪个身份只看 auth.json 里的账号和空间，不信“上次切到谁”的记录，防止把 A 的令牌存进 B 的位置；
   5. 令牌和解密后的内容不写日志、不返回给界面，也不进 /status.json。
 
@@ -19,7 +20,10 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.error
+import urllib.request
 from ctypes import wintypes
+from datetime import datetime, timezone
 
 from .codex import fetch_workspace_name, identity, key_id
 from .common import NO_WINDOW, now
@@ -40,6 +44,14 @@ NAME_EVERY = 24 * 3600  # 秒：空间名多久重新查一次（管理员可能
 NAME_RETRY = 120        # 秒：查失败（代理偶尔握手超时、断网）后多久再试
 CLOSE_WAIT = 8   # 秒：发出关闭消息后等多久，还没退出（Codex 关窗后可能留在后台）就结束进程
 KILL_WAIT = 5
+# 换新令牌：和 Codex 自己刷新时发的请求一样
+REFRESH_URL = "https://auth.openai.com/oauth/token"
+CLIENT_ID = "app_EMoamEEZ73f0CkXaXp7hrann"   # Codex 的 OAuth 客户端；auth.json 的 oauth_provenance 里有就用那个
+REFRESH_AHEAD = 2 * 86400   # 秒：访问令牌（一般 10 天）还剩不到 2 天就换新
+REFRESH_CHECK = 600         # 秒：自动换新多久看一次
+REFRESH_RETRY = 600         # 秒：换新失败（断网、开机时网络还没好）后多久再试
+# 服务器说这份 refresh token 已经不能用了：只能切过去重新登录，再试也没用
+DEAD_CODES = {"refresh_token_expired", "refresh_token_reused", "refresh_token_invalidated", "invalid_grant"}
 
 
 class SwitchError(Exception):
@@ -244,6 +256,48 @@ def _parse(raw):
         return None
 
 
+# ---------------------------------------------------------------- 换新令牌
+class RefreshDead(Exception):
+    """refresh token 已经失效（过期、被别处用过、被吊销），只能重新登录。"""
+
+
+def _error_code(body):
+    try:
+        d = json.loads(body.decode("utf-8", "replace"))
+    except Exception:
+        return None
+    e = d.get("error") if isinstance(d, dict) else None
+    if isinstance(e, dict):
+        e = e.get("code") or e.get("type")
+    return e if isinstance(e, str) else (d.get("code") if isinstance(d, dict) else None)
+
+
+def refresh_oauth(tokens, timeout=20):
+    """用 auth.json 的 tokens 换一组新令牌 -> 服务器返回的 {id_token, access_token, refresh_token}。
+    refresh token 失效时抛 RefreshDead，断网等其他错误照常抛出（之后再试）。"""
+    prov = tokens.get("oauth_provenance") if isinstance(tokens.get("oauth_provenance"), dict) else {}
+    client = prov.get("client_id") if isinstance(prov.get("client_id"), str) and prov.get("client_id") else CLIENT_ID
+    body = json.dumps({"client_id": client, "grant_type": "refresh_token", "refresh_token": tokens["refresh_token"],
+                       "scope": "openid profile email"}).encode()
+    req = urllib.request.Request(REFRESH_URL, data=body, method="POST", headers={
+        "Content-Type": "application/json", "Accept": "application/json", "User-Agent": "codex-cli"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return json.loads(r.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        try:
+            code = _error_code(e.read())
+        except Exception:
+            code = None
+        if e.code == 401 or (e.code == 400 and code in DEAD_CODES):
+            raise RefreshDead(code or "http_%d" % e.code) from None
+        raise
+
+
+def _now_iso():
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+
+
 # ---------------------------------------------------------------- 项目跟着切号走
 # Codex 桌面版 26.11 起把界面状态（项目列表、哪个聊天在哪个项目里等）按登录的人分开存在
 # .codex-global-state.json 的 RENDERER_KEY 里：{"owner": 当前这份是谁的, "inactive": {别人的: {atoms, globals}}}。
@@ -346,7 +400,7 @@ def carry_projects(home, ident, backup_dir):
 # ---------------------------------------------------------------- 切换
 class CodexSwitcher:
     def __init__(self, home, vault_dir, procs=list_procs, closer=close_package, launcher=launch_codex,
-                 fetch_name=fetch_workspace_name, on_error=None):
+                 fetch_name=fetch_workspace_name, on_error=None, refresher=refresh_oauth):
         self.home = home
         self.auth_path = os.path.join(home, "auth.json")
         self.dir = vault_dir
@@ -356,8 +410,11 @@ class CodexSwitcher:
         self.carried = None       # 上次切号时项目怎么处理的："kept" / "restored" / None / "error"
         self.meta_path = os.path.join(vault_dir, "slots.json")
         self.procs, self.closer, self.launcher, self.fetch_name = procs, closer, launcher, fetch_name
+        self.refresher = refresher
         self.lock = threading.RLock()
         self._name_tried = {}
+        self._refresh_tried = {}  # sid -> 上次尝试换新的时间
+        self._refresh_at = 0      # 上次自动检查的时间
 
     # ---- 保存的身份（slots.json 只有显示用的信息，令牌都在加密文件里）
     def _meta(self):
@@ -395,7 +452,7 @@ class CodexSwitcher:
         if unprotect(blob) != raw:
             raise SwitchError("failed")
         _write_atomic(self._slot_path(sid), blob)
-        old = meta.get(sid) or {}
+        old = {k: v for k, v in (meta.get(sid) or {}).items() if k != "relogin"}  # 存了新的登录：不用再重新登录
         meta[sid] = {**old, "label": old.get("label") or self._default_label(ident, sid, meta),
                      "email": ident.get("email"), "plan": ident.get("plan"), "saved": time.time()}
         self._save_meta(meta)
@@ -464,7 +521,7 @@ class CodexSwitcher:
             cur = key_id(ident["key"]) if ident else None
             c = classify(self.procs())
             slots = [{"id": k, "label": v.get("label"), "email": v.get("email"), "plan": v.get("plan"),
-                      "current": k == cur} for k, v in meta.items()]
+                      "current": k == cur, "relogin": bool(v.get("relogin")) and k != cur} for k, v in meta.items()]
             for s in slots:  # 不同账号的空间可能同名：加上邮箱前缀区分
                 if sum(x["label"] == s["label"] for x in slots) > 1 and s["email"]:
                     s["show"] = s["label"] + " · " + s["email"].split("@")[0]
@@ -552,6 +609,76 @@ class CodexSwitcher:
             files = sorted(f for f in os.listdir(self.backups) if f.endswith(".dpapi")) if os.path.isdir(self.backups) else []
             for f in files[:-MAX_BACKUPS]:
                 os.remove(os.path.join(self.backups, f))
+
+    def refresh_tokens(self, force=False, skip=()):
+        """给保存着、没在用的身份换新令牌，切过去时就不会是过期的。force=True 是一键刷新：不管还剩多久都换。
+        skip = 别的切换工具里也存着的身份（sid），换了会让它们那份失效，不碰。
+        正在用的号不碰（Codex 自己会刷新）；认不出当前登录时一个都不碰，免得把正在用的号当成没在用的。
+        -> {"refreshed": n, "failed": n, "relogin": n}"""
+        res = {"refreshed": 0, "failed": 0, "relogin": 0}
+        with self.lock:
+            if classify(self.procs())["cockpit"]:
+                if force:
+                    raise SwitchError("cockpit")
+                return res
+            sids = list(self._meta())
+        for sid in sids:
+            if sid in skip:
+                continue
+            with self.lock:  # 每个身份单独拿锁：网络请求期间不能切到它，否则 Codex 拿到的是刚作废的 refresh token
+                meta = self._meta()
+                raw_cur, cur_ident = self._read_auth()
+                if raw_cur is not None and cur_ident is None:
+                    return res  # auth.json 正被改写或不是 ChatGPT 登录：这次先不动
+                if sid not in meta or (cur_ident and key_id(cur_ident["key"]) == sid) or meta[sid].get("relogin"):
+                    continue
+                t = now()
+                try:
+                    raw = self._read_slot(sid)
+                    d = json.loads(raw.decode("utf-8-sig"))
+                except (SwitchError, ValueError):
+                    continue
+                tokens = d.get("tokens")
+                ident = _parse(raw)
+                if not isinstance(tokens, dict) or not isinstance(tokens.get("refresh_token"), str) or not ident:
+                    continue
+                if not force and ((ident.get("exp") or 0) > t + REFRESH_AHEAD
+                                  or t - self._refresh_tried.get(sid, 0) < REFRESH_RETRY):
+                    continue
+                self._refresh_tried[sid] = t
+                try:
+                    got = self.refresher(tokens)
+                    if not isinstance(got, dict) or not isinstance(got.get("access_token"), str):
+                        raise ValueError("no access_token")
+                except RefreshDead:
+                    meta[sid]["relogin"] = True
+                    self._save_meta(meta)
+                    res["relogin"] += 1
+                    continue
+                except Exception:
+                    res["failed"] += 1  # 断网、代理握手超时等：过一会儿再试
+                    continue
+                tokens = dict(tokens)
+                for k in ("id_token", "access_token", "refresh_token"):
+                    if isinstance(got.get(k), str) and got[k]:
+                        tokens[k] = got[k]
+                d["tokens"], d["last_refresh"] = tokens, _now_iso()
+                out = json.dumps(d, indent=2).encode("utf-8")
+                ni = _parse(out)
+                if not ni or key_id(ni["key"]) != sid:
+                    res["failed"] += 1  # 新令牌认出来不是这个号了（几乎不会发生）：不存，免得存错位置
+                    continue
+                self._store(out, ni, meta)
+                res["refreshed"] += 1
+        return res
+
+    def refresh_due(self, skip=()):
+        """后台每次调用：每 REFRESH_CHECK 秒看一次，快过期的才换。没到时间返回 None。"""
+        t = now()
+        if t - self._refresh_at < REFRESH_CHECK:
+            return None
+        self._refresh_at = t
+        return self.refresh_tokens(skip=skip)
 
     def refresh_names(self):
         """用空间名给身份命名（查官方账号接口，只读）。个人空间没有名字，或查不到时保留原来的名字。"""

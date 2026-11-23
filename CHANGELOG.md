@@ -10,6 +10,7 @@ Each section below becomes the notes of the matching GitHub release.
 - **支持 Basalt 本地推理服务**：`/health` 报告自己是 Basalt（默认 `http://127.0.0.1:8080`）时，本地模型卡片直接读它的 `/health` 和 `/slots`，显示模型名、上下文、是否加载、生成中的实时速度和速度曲线，不再靠解析日志估算。每日 token 和「最近一次」的速度、token 数、MTP 接受率从 Basalt 的服务日志里取。Basalt 没开时卡片显示「未加载」，过几秒会自己再探一次。
 - Basalt 模式下「加载」运行 Basalt 自带的 `scripts\start.ps1`（隐藏窗口），加载过程中显示用时和进度百分比；「卸载」运行 `scripts\stop.ps1`。服务开着但模型被卸载时先请求 Basalt 加载，被拒就提示下次请求时会自动加载。模型列表只有 Basalt 配置里的那一个。
 - 新设置 `basalt_url`、`basalt_dir`（`settings.json`），默认 `http://127.0.0.1:8080` 和 `D:\AI\Basalt`。
+- **Codex 保存的账号自动换新令牌**：开着「Codex 手动切号」时，保存着、没在用的身份在访问令牌还剩不到 2 天时自动换新（开机时和平时都会检查），切过去不再显示「登录已过期」。设置 → 已保存的账号里多了「刷新全部令牌」，一键全部换新。正在用的号仍由 Codex 自己刷新；别的切换工具里也存着的号、Cockpit Tools 开着时都不换。refresh token 已失效的号会提示切过去重新登录。
 
 **改动**
 
@@ -20,6 +21,7 @@ Each section below becomes the notes of the matching GitHub release.
 - **Basalt support**: when `/health` reports a Basalt server (default `http://127.0.0.1:8080`), the local model card reads its `/health` and `/slots` directly for the model name, context length, load state, live speed and the speed graph, with no log-based estimates. Daily tokens and the last reply's speed, tokens and MTP acceptance come from Basalt's service log. When Basalt isn't running the card says "not loaded" and checks again every few seconds.
 - With Basalt, "Load" runs Basalt's own `scripts\start.ps1` (hidden window) and shows the elapsed time and progress percentage; "Unload" runs `scripts\stop.ps1`. If the server is up but the model was unloaded, the widget asks Basalt to load it and, if refused, says it will load on the next request. The model list shows the one model from Basalt's config.
 - New settings `basalt_url` and `basalt_dir` in `settings.json`, defaulting to `http://127.0.0.1:8080` and `D:\AI\Basalt`.
+- **Saved Codex accounts renew their tokens**: with manual Codex switching on, saved identities not in use get a new access token once less than 2 days are left (checked at startup and regularly), so switching to one no longer shows "login expired". Settings → Saved accounts has a new "Refresh all tokens" button. Codex still refreshes the account in use itself; accounts also stored in another switcher, or any while Cockpit Tools is running, are skipped. Identities whose refresh token no longer works say to sign in again after switching.
 - Nothing changes on PCs without Basalt: LM Studio / Bionic / llama.cpp logs and LM Studio loading and switching work as before.
 
 ## v1.2.4 — 2026-11-08

@@ -386,7 +386,8 @@ zh:{setup_hint:'点这里设置',empty:'还没有选择要显示的内容。',op
  a_switch:'{0} 快用完了，{1} 还剩 {2}%，可以切过去',
  opt_codex_switch:'Codex 手动切号',sw_used:'剩余',sw_week:'周',sw_wk:'周',sw_cur:'当前',sw_go:'切换',sw_save:'保存',sw_add:'添加身份',sw_add_hint:'登录另一个账号或空间',sw_busy:'处理中…',sw_ok:'确认',sw_no:'取消',sw_saved:'已保存的账号',sw_del:'删除',sw_del_ask:'删除 {0}？',sw_del_tip:'删掉保存的登录信息和额度记录，不影响 Codex 里正在用的号',sw_del_cur:'正在用的号不能删，先切到别的号',sw_e_delete_current:'正在用的号不能删，先切到别的号',
  sw_unsaved:'当前登录还没保存',sw_nologin:'请在 Codex 里登录，选好空间后回到这里保存',sw_auth:'当前不是 ChatGPT 登录，无法切换',sw_confirm:'要关闭 Codex，进行中的任务会中断',
- sw_e_cockpit:'请先退出 Cockpit Tools，它会和切号抢同一份令牌',sw_e_foreign:'还有 Codex 命令行在运行，请先结束它',sw_e_unsaved:'当前登录还没保存，请先保存',sw_e_auth_unknown:'当前不是 ChatGPT 登录，未改动',sw_e_close_failed:'Codex 没能关闭，未切换',sw_e_slot_unreadable:'这个身份读不出来，请重新登录一次',sw_e_no_login:'当前没有登录',sw_e_running:'Codex 正在运行',sw_e_failed:'操作失败，详见 error.log',
+ sw_e_cockpit:'请先退出 Cockpit Tools，它会和切号抢同一份令牌',sw_e_foreign:'还有 Codex 命令行在运行，请先结束它',sw_e_unsaved:'当前登录还没保存，请先保存',sw_e_auth_unknown:'当前不是 ChatGPT 登录，未改动',sw_e_close_failed:'Codex 没能关闭，未切换',sw_e_slot_unreadable:'这个身份读不出来，请重新登录一次',sw_e_no_login:'当前没有登录',sw_e_running:'Codex 正在运行',sw_e_failed:'操作失败，详见 error.log',sw_e_not_ready:'刚启动，稍等几秒再试',
+ sw_refresh:'刷新全部令牌',sw_refresh_hint:'令牌快过期时会自动换新，正在用的号由 Codex 自己刷新',sw_refresh_ok:'已换新 {0} 个',sw_refresh_none:'没有需要换新的',sw_refresh_fail:'{0} 个没成功，稍后自动重试',sw_refresh_relogin:'{0} 个需要切过去重新登录',acc_relogin:'保存的登录已失效，切过去后需要重新登录',
  e_not_logged_in:'未登录 Claude Code',e_token_expired:'令牌已过期 · 运行一次 claude 刷新',e_refresh_failed:'令牌刷新失败 · 运行一次 claude 重新登录',e_network:'网络错误，稍后重试',e_http:'额度接口 HTTP {0}',
  lm_unloaded:'模型已卸载',lm_loading:'加载中 {0}',lm_unloading:'卸载中…',lm_loaded:'已加载',lm_took:'用时 {0} 秒',lm_load:'加载',lm_unload:'卸载',lm_err:'失败：{0}',lm_load_x:'加载 {0}',lm_ask:'正在生成，换成 {0} 会中断它',lm_swap:'换',lm_none:'LM Studio 里还没有模型',lm_listing:'读取模型列表…',
  le_no_model:'LM Studio 里没找到这个模型',le_server_down:'LM Studio 服务启动失败',le_no_lms:'找不到 lms 命令',le_auth:'LM Studio 开启了 API 鉴权',le_basalt_lazy:'Basalt 不接受外部加载，下次请求时会自动加载',le_no_basalt:'找不到 Basalt 的启动脚本',le_timeout:'等待超时',
@@ -417,7 +418,8 @@ en:{setup_hint:'Click to set up',empty:'Nothing selected to show yet.',open_sett
  a_switch:'{0} is almost out — {1} has {2}% left, switch to it',
  opt_codex_switch:'Manual Codex account switching',sw_used:'left',sw_week:'week',sw_wk:'wk',sw_cur:'current',sw_go:'Switch',sw_save:'Save',sw_add:'Add identity',sw_add_hint:'Sign in to another account or workspace',sw_busy:'working…',sw_ok:'Confirm',sw_no:'Cancel',sw_saved:'Saved accounts',sw_del:'Delete',sw_del_ask:'Delete {0}?',sw_del_tip:'Removes the saved login and its usage record; the account signed in to Codex is not affected',sw_del_cur:'The account in use can’t be deleted. Switch to another one first',sw_e_delete_current:'The account in use can’t be deleted. Switch to another one first',
  sw_unsaved:'Current login is not saved yet',sw_nologin:'Sign in to Codex, pick a workspace, then come back to save',sw_auth:'Not a ChatGPT login, cannot switch',sw_confirm:'This closes Codex and interrupts running tasks',
- sw_e_cockpit:'Quit Cockpit Tools first: it competes for the same tokens',sw_e_foreign:'A Codex CLI is still running, end it first',sw_e_unsaved:'Save the current login first',sw_e_auth_unknown:'Not a ChatGPT login, nothing changed',sw_e_close_failed:'Could not close Codex, nothing switched',sw_e_slot_unreadable:'This identity cannot be read, sign in again',sw_e_no_login:'Not signed in',sw_e_running:'Codex is running',sw_e_failed:'Failed, see error.log',
+ sw_e_cockpit:'Quit Cockpit Tools first: it competes for the same tokens',sw_e_foreign:'A Codex CLI is still running, end it first',sw_e_unsaved:'Save the current login first',sw_e_auth_unknown:'Not a ChatGPT login, nothing changed',sw_e_close_failed:'Could not close Codex, nothing switched',sw_e_slot_unreadable:'This identity cannot be read, sign in again',sw_e_no_login:'Not signed in',sw_e_running:'Codex is running',sw_e_failed:'Failed, see error.log',sw_e_not_ready:'Just started, try again in a few seconds',
+ sw_refresh:'Refresh all tokens',sw_refresh_hint:'Tokens are renewed automatically before they expire; Codex refreshes the account in use itself',sw_refresh_ok:'{0} renewed',sw_refresh_none:'Nothing to renew',sw_refresh_fail:'{0} failed, will retry automatically',sw_refresh_relogin:'{0} need to sign in again after switching',acc_relogin:'Saved login no longer works, sign in again after switching',
  e_not_logged_in:'Claude Code not logged in',e_token_expired:'token expired · run claude once',e_refresh_failed:'token refresh failed · run claude to log in',e_network:'network error, retrying',e_http:'usage API HTTP {0}',
  lm_unloaded:'model unloaded',lm_loading:'loading {0}',lm_unloading:'unloading…',lm_loaded:'loaded',lm_took:'took {0}s',lm_load:'Load',lm_unload:'Unload',lm_err:'failed: {0}',lm_load_x:'Load {0}',lm_ask:'Generating — switching to {0} interrupts it',lm_swap:'Switch',lm_none:'No models in LM Studio yet',lm_listing:'Reading models…',
  le_no_model:'Model not found in LM Studio',le_server_down:'LM Studio server did not start',le_no_lms:'lms command not found',le_auth:'LM Studio API auth is on',le_basalt_lazy:'Basalt refuses outside load requests; it loads on the next request',le_no_basalt:'Basalt start script not found',le_timeout:'timed out',
@@ -502,7 +504,7 @@ function accounts(st){
 let SW=null,swAsk=null,swBusy=false,swErr='',swOpen=null;
 async function pullSw(){const r=await api('switch_state');if(r){SW=r;if(S)render(S);if(view==='set')renderSwSet()}}
 // 设置里的「已保存的账号」：默认收起，点开后可以删掉不再用的号（正在用的不能删）
-let swSetOpen=false,swDel=null,swSetErr='';
+let swSetOpen=false,swDel=null,swSetErr='',swRef='';
 function renderSwSet(){
   const on=!!(SETDATA&&SETDATA.settings.codex_switch&&SW&&SW.enabled),slots=on?SW.slots:[],head=$('swSetHead'),list=$('swSetList'),show=swSetOpen&&slots.length>0;
   head.classList.toggle('hide',!slots.length);head.classList.toggle('on',show);$('swSetN').textContent=slots.length||'';
@@ -511,11 +513,16 @@ function renderSwSet(){
     ?'<div class="sr ask"><span class="sl">'+esc(t('sw_del_ask',s.label))+'</span><span class="sa"><button class="del" data-a="del" data-id="'+esc(s.id)+'">'+t('sw_del')+'</button><button data-a="cancel">'+t('sw_no')+'</button></span></div>'
     :'<div class="sr"><span class="sl">'+esc(s.label)+(s.plan?'<em> · '+esc(s.plan)+'</em>':'')+'</span><span class="sa">'+
       (s.current?'<span data-tip="'+esc(t('sw_del_cur'))+'">'+t('sw_cur')+'</span>':'<button data-a="ask" data-id="'+esc(s.id)+'" data-tip="'+esc(t('sw_del_tip'))+'">'+t('sw_del')+'</button>')+'</span></div>').join('')
+    +'<div class="sr"><span class="sl">'+esc(swRef||t('sw_refresh_hint'))+'</span><span class="sa"><button data-a="refresh">'+t('sw_refresh')+'</button></span></div>'
     +(swSetErr?'<p class="note err">'+esc(t('sw_e_'+swSetErr))+'</p>':''):'';
   if(list.dataset.h!==html){list.dataset.h=html;list.innerHTML=html;requestAnimationFrame(fit)}}
-$('swSetHead').onclick=()=>{swSetOpen=!swSetOpen;swDel=null;swSetErr='';renderSwSet()};
+$('swSetHead').onclick=()=>{swSetOpen=!swSetOpen;swDel=null;swSetErr='';swRef='';renderSwSet()};
 $('swSetList').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b||swBusy)return;const a=b.dataset.a,id=b.dataset.id;
   if(a==='ask'){swDel=id;swSetErr='';renderSwSet()}
+  else if(a==='refresh'){swBusy=true;swSetErr='';swRef=t('sw_busy');renderSwSet();const r=await api('codex_refresh_tokens');swBusy=false;  // 一键刷新：保存的身份全部换新令牌
+    if(r&&r.ok){const p=[];if(r.refreshed)p.push(t('sw_refresh_ok',r.refreshed));if(r.failed)p.push(t('sw_refresh_fail',r.failed));if(r.relogin)p.push(t('sw_refresh_relogin',r.relogin));swRef=p.join(' · ')||t('sw_refresh_none')}
+    else{swRef='';swSetErr=(r&&r.error)||'failed'}
+    await pullSw();renderSwSet();setTimeout(pull,1500)}
   else if(a==='cancel'){swDel=null;renderSwSet()}
   else if(a==='del'){swDel=null;swBusy=true;const r=await api('codex_delete',id);swBusy=false;swSetErr=r&&r.ok?'':((r&&r.error)||'failed');
     if(swOpen===id)swOpen=null;await pullSw();renderSwSet();setTimeout(pull,500)}});
@@ -529,7 +536,7 @@ function switchBox(st){
   const bar=(n,x)=>x?'<div class="sb"><span>'+n+'</span><span class="st"><i class="'+lv(x)+'" style="width:'+x.used+'%"></i>'+(x.pace!=null?'<s style="left:calc('+x.pace+'% - .5px)"></s>':'')+'</span><span>'+(x.reset_passed?t('window_reset'):until(x.resets_at))+'</span></div>':'';
   const rows=SW.slots.map(s=>{const e=acc.find(x=>x.id===s.id)||{},h=live(e.five_hour),wk=live(e.weekly),ws=[lv(h),lv(wk)],op=swOpen===s.id,who=[s.email,s.plan].filter(Boolean);
     const dot=ws.includes('bad')?'bad':ws.includes('warn')?'warn':(h||wk)?'ok':'';
-    const det=op?'<div class="sd">'+(who.length?'<div class="si"><b>'+esc(who[0])+'</b>'+(who[1]?'<em> · '+esc(who[1])+'</em>':'')+'</div>':'')+bar('5h',h)+bar(t('sw_wk'),wk)+(e.error==='token_expired'?'<div class="si">'+t('acc_expired')+'</div>':'')+'</div>':'';
+    const det=op?'<div class="sd">'+(who.length?'<div class="si"><b>'+esc(who[0])+'</b>'+(who[1]?'<em> · '+esc(who[1])+'</em>':'')+'</div>':'')+bar('5h',h)+bar(t('sw_wk'),wk)+(s.relogin?'<div class="si">'+t('acc_relogin')+'</div>':e.error==='token_expired'?'<div class="si">'+t('acc_expired')+'</div>':'')+'</div>':'';
     return '<div class="sg'+(op?' op':'')+'" data-id="'+esc(s.id)+'"><span class="dot '+dot+'"></span><span class="sl">'+esc(s.label)+'</span>'+cell(h)+cell(wk)+'<span class="sa">'+
       (s.current?'<span>'+t('sw_cur')+'</span>':'<button data-a="go" data-id="'+esc(s.id)+'">'+t('sw_go')+'</button>')+'</span></div>'+det}).join('');
   const msg=swBusy?t('sw_busy'):swAsk?t('sw_confirm'):swErr?t('sw_e_'+swErr):SW.auth_unknown?t('sw_auth'):SW.no_login?t('sw_nologin'):SW.unsaved?t('sw_unsaved'):SW.cockpit?t('sw_e_cockpit'):'';

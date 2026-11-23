@@ -160,6 +160,16 @@ class Engine:
             if self.st.get("codex_switch") and self.st.get("codex_live", True):
                 self.switch.refresh_names()
 
+    def codex_tokens(self, force=False):
+        """给保存着、没在用的 Codex 身份换新令牌（开着切号才做）。别的切换工具还没扫过时先不动。"""
+        if not (self.on("codex") and self.st.get("codex_switch")) or self.codex.elsewhere is None:
+            return None
+        skip = set(self.codex.elsewhere)
+        r = self.switch.refresh_tokens(force=True, skip=skip) if force else self.switch.refresh_due(skip=skip)
+        if r and r["refreshed"]:
+            self.codex.kick()  # 马上用新令牌查额度，「登录已过期」随之消失
+        return r
+
     def _claude(self):
         if self.on("claude"):
             self.claude.allow_refresh = bool(self.st.get("claude_refresh", True))
@@ -212,7 +222,7 @@ class Engine:
 
     def start(self):
         for name, iv, fn in (("slow", 15, self._slow), ("claude", 15, self._claude), ("codex_api", 15, self._codex_api),
-                             ("gpu", 2, self._gpu),
+                             ("codex_tokens", 30, self.codex_tokens), ("gpu", 2, self._gpu),
                              ("lmctl", 2, self._lm), ("detect", 60, self._detect), ("fast", 1, self._fast)):
             threading.Thread(target=self._loop, args=(name, iv, fn), daemon=True).start()
 
@@ -960,6 +970,21 @@ class Api:
 
     def codex_save(self):
         return self._switch_call(ENGINE.switch.save_current)
+
+    def codex_refresh_tokens(self):
+        """一键刷新：保存的身份全部换新令牌（正在用的号由 Codex 自己刷新）。"""
+        if not SETTINGS.get("codex_switch"):
+            return {"ok": False, "error": "failed"}
+        try:
+            r = ENGINE.codex_tokens(force=True)
+        except P_switch.SwitchError as e:
+            return {"ok": False, "error": e.code}
+        except Exception:
+            log_error("codex refresh tokens")
+            return {"ok": False, "error": "failed"}
+        if r is None:
+            return {"ok": False, "error": "not_ready"}
+        return {"ok": True, **r}
 
     def codex_add(self, close=False):
         return self._switch_call(ENGINE.switch.begin_login, bool(close))
