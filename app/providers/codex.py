@@ -93,6 +93,7 @@ def identity(d):
     if not acct and not email:
         return None
     return {"key": f"{acct or '-'}/{(email or uid or '-').lower()}", "email": email, "account_id": acct,
+            "user_id": auth.get("chatgpt_user_id") or auth.get("user_id"),
             "plan": auth.get("chatgpt_plan_type"), "token": at, "exp": ap.get("exp")}
 
 
@@ -781,6 +782,8 @@ class CodexCollector:
             x = w.get(name)
             if x:
                 st[name] = window_info(x["used"], x["resets_at"], x["mins"])
+        # 没有订阅登录（API key / 中转站）、日志里也没有额度：只有 token 可显示，界面按「仅 token」画
+        st["logs_only"] = bool(self.files) and cur is None and not out and not st["five_hour"] and not st["weekly"]
         self.state = st
         return st
 

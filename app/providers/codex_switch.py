@@ -7,8 +7,12 @@
      还开着时不动 auth.json；
   4. 当前是哪个身份只看 auth.json 里的账号和空间，不信“上次切到谁”的记录，防止把 A 的令牌存进 B 的位置；
   5. 令牌和解密后的内容不写日志、不返回给界面，也不进 /status.json。
+
+Codex 26.11 起会按登录的人分开存项目列表和聊天归属（见 carry_projects），切号时小工具让新账号沿用同一份。
 """
+import copy
 import ctypes
+import hashlib
 import json
 import os
 import subprocess
@@ -240,13 +244,116 @@ def _parse(raw):
         return None
 
 
+# ---------------------------------------------------------------- 项目跟着切号走
+# Codex 桌面版 26.11 起把界面状态（项目列表、哪个聊天在哪个项目里等）按登录的人分开存在
+# .codex-global-state.json 的 RENDERER_KEY 里：{"owner": 当前这份是谁的, "inactive": {别人的: {atoms, globals}}}。
+# 启动时发现登录的人不是 owner，就把当前这份收进 inactive，换上新账号自己那份（没有就是空的），项目就没了。
+# 切号时 Codex 已经关了，这里把 owner 改成新账号，Codex 就会接着用现在这份，和 26.11 之前一样共用。
+STATE_FILE = ".codex-global-state.json"
+RENDERER_KEY = "electron-account-renderer-state-v1"
+PROJECT_KEYS = ("local-projects", "project-order")   # 有这些才算存着项目
+# 以聊天 id 为键的记录：把旧项目找回来时，顺带并进现在这份里的新聊天（id 不会重复，原有的不改）
+THREAD_KEYS = ("thread-project-assignments", "thread-project-membership-host-ids", "thread-workspace-root-hints",
+               "thread-projectless-output-directories", "thread-writable-roots", "projectless-thread-ids",
+               "pinned-thread-ids")
+MAX_STATE_BACKUPS = 5
+
+
+def owner_id(ident):
+    """和 Codex 一样认人：sha256(JSON.stringify([userId, accountId]))。缺字段返回 None。"""
+    if not ident or not ident.get("user_id") or not ident.get("account_id"):
+        return None
+    return hashlib.sha256(json.dumps([ident["user_id"], ident["account_id"]], separators=(",", ":")).encode()).hexdigest()
+
+
+def _has_projects(globals_):
+    return any(globals_.get(k) for k in PROJECT_KEYS)
+
+
+def _weight(globals_):
+    def n(k):
+        v = globals_.get(k)
+        return len(v) if isinstance(v, (dict, list)) else 0
+    return n("local-projects"), n("thread-project-assignments")
+
+
+def _merge_threads(dst, src):
+    """把 src 里有、dst 里没有的聊天记录补进 dst。"""
+    for k in THREAD_KEYS:
+        a, b = dst.get(k), src.get(k)
+        if isinstance(b, dict) and isinstance(a, (dict, type(None))):
+            dst[k] = {**b, **(a or {})}
+        elif isinstance(b, list) and isinstance(a, (list, type(None))):
+            a = a or []
+            seen = {x for x in a if isinstance(x, str)}
+            dst[k] = a + [x for x in b if not (isinstance(x, str) and x in seen)]
+
+
+def _dump_state(data):
+    """和 Codex 一样写成紧凑 JSON；有落单的代理字符写不成 UTF-8 时改用 \\u 转义（读出来一样）。"""
+    try:
+        return json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    except UnicodeEncodeError:
+        return json.dumps(data, separators=(",", ":")).encode("utf-8")
+
+
+def carry_projects(home, ident, backup_dir):
+    """在 Codex 关着的时候调用：让 ident 这个账号用上现在的项目。返回 "kept" / "restored" / None（没改）。
+
+    kept：现在这份有项目，把 owner 改成新账号，Codex 启动时当作没换人，原样接着用。
+    restored：现在这份没有项目（以前切号时 Codex 给了一份空的），把 inactive 里存着项目最多的那份复制给新账号，
+              Codex 启动时会自己把它换上；现在这份里的新聊天记录也并进去。原来那份留在原处不动。
+    改之前把原文件留一份在 backup_dir，放回 ~/.codex 就能恢复。"""
+    target = owner_id(ident)
+    path = os.path.join(home, STATE_FILE)
+    if not target or not os.path.exists(path):
+        return None
+    with open(path, "rb") as f:
+        raw = f.read()
+    data = json.loads(raw.decode("utf-8-sig"))
+    rs = data.get(RENDERER_KEY) if isinstance(data, dict) else None
+    if not isinstance(rs, dict) or not isinstance(rs.get("inactive"), dict) or rs.get("owner") == target:
+        return None  # 旧版 Codex 本来就共用；或者本来就是这个人的
+    inactive = rs["inactive"]
+    if _has_projects(data):
+        rs["owner"] = target
+        result = "kept"
+    else:
+        found = [k for k, v in inactive.items()
+                 if isinstance(v, dict) and isinstance(v.get("globals"), dict) and _has_projects(v["globals"])]
+        if not found:
+            return None
+        best = max(found, key=lambda k: _weight(inactive[k]["globals"]))
+        merged = copy.deepcopy(inactive[best])
+        _merge_threads(merged["globals"], data)
+        if best == target and merged == inactive[target]:
+            return None  # Codex 自己就会换回这份
+        inactive[target] = merged
+        result = "restored"
+    os.makedirs(backup_dir, exist_ok=True)
+    stamp = time.strftime("%Y%m%d-%H%M%S") + "-%03d" % (time.time() * 1000 % 1000)
+    _write_atomic(os.path.join(backup_dir, stamp + "-" + STATE_FILE.lstrip(".")), raw)
+    files = sorted(f for f in os.listdir(backup_dir) if f.endswith(STATE_FILE.lstrip(".")))
+    for f in files[:-MAX_STATE_BACKUPS]:
+        os.remove(os.path.join(backup_dir, f))
+    out = _dump_state(data)
+    _write_atomic(path, out)
+    if os.path.exists(path + ".bak"):  # Codex 读不了主文件时用 .bak，两份保持一样
+        _write_atomic(path + ".bak", out)
+    return result
+
+
 # ---------------------------------------------------------------- 切换
 class CodexSwitcher:
     def __init__(self, home, vault_dir, procs=list_procs, closer=close_package, launcher=launch_codex,
-                 fetch_name=fetch_workspace_name):
+                 fetch_name=fetch_workspace_name, on_error=None):
+        self.home = home
         self.auth_path = os.path.join(home, "auth.json")
         self.dir = vault_dir
         self.backups = os.path.join(vault_dir, "backups")
+        self.state_backups = os.path.join(vault_dir, "state_backups")
+        self.on_error = on_error  # 在 except 里调用，记下出错位置（不带令牌）
+        self.carried = None       # 上次切号时项目怎么处理的："kept" / "restored" / None / "error"
         self.meta_path = os.path.join(vault_dir, "slots.json")
         self.procs, self.closer, self.launcher, self.fetch_name = procs, closer, launcher, fetch_name
         self.lock = threading.RLock()
@@ -395,7 +502,17 @@ class CodexSwitcher:
                 self._store(raw, ident, meta)
             if cur != sid:
                 _write_atomic(self.auth_path, target)
+            self._carry(_parse(target))
             self.launcher()
+
+    def _carry(self, ident):
+        """出错不影响切号：最坏就是和不做一样，Codex 给新账号单独一份项目。"""
+        try:
+            self.carried = carry_projects(self.home, ident, self.state_backups)
+        except Exception:
+            self.carried = "error"
+            if self.on_error:
+                self.on_error()
 
     def begin_login(self, close=False):
         """添加身份：当前登录存好后移走 auth.json（不走退出登录，令牌不会被吊销），Codex 就会显示登录页。"""

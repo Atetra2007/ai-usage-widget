@@ -6,6 +6,7 @@ import sys
 import threading
 
 import paths
+from providers import basalt as P_basalt
 from providers import claude as P_claude
 from providers import codex as P_codex
 from providers import gpu as P_gpu
@@ -43,6 +44,8 @@ DEFAULTS = {
     "snap_margin": 8,
     "hide_on_fullscreen": True,
     "local_log_dirs": [],       # 额外的 llama.cpp 日志目录
+    "basalt_url": "http://127.0.0.1:8080",  # Basalt 推理服务的地址（/health 返回 service=basalt 就用它）
+    "basalt_dir": "D:\\AI\\Basalt",         # Basalt 安装目录：日志、service.json、scripts\start.ps1 / stop.ps1
     "http_enabled": True,
     "http_port": 8765,
     "http_lan": False,
@@ -79,8 +82,8 @@ class Settings:
         if not loaded or not isinstance(self.data.get("sources"), dict):
             migrated = self._migrate(data_dir) if not loaded else False
             det = detect_all(self.data)
-            self.data["sources"] = {k: det[k]["status"] == "ok" for k in SOURCES}
-            self.data["seen"] = [k for k in SOURCES if det[k]["status"] == "ok"]
+            self.data["sources"] = {k: detected(det[k]) for k in SOURCES}
+            self.data["seen"] = [k for k in SOURCES if detected(det[k])]
             self.first_run = not migrated
             self.save()
 
@@ -157,11 +160,24 @@ class Settings:
             return {k: self.data.get(k) for k in EDITABLE | {"http_port", "http_lan"}}
 
 
+def detected(result):
+    """订阅额度和仅本机日志都算可显示的数据。"""
+    return (result or {}).get("status") in ("ok", "logs_only")
+
+
+def detect_local(settings_data=None):
+    """LM Studio / llama.cpp 日志和 Basalt 都算本地模型，两者的来源合在一起。"""
+    sd = settings_data or {}
+    a = P_local.detect(sd.get("local_log_dirs") or [])
+    b = P_basalt.detect(sd.get("basalt_url") or P_basalt.DEFAULT_URL, sd.get("basalt_dir") or P_basalt.DEFAULT_DIR)
+    src = (a.get("sources") or []) + (b.get("sources") or [])
+    return {"status": "ok" if src else "missing", "sources": src}
+
+
 def detect_all(settings_data=None):
-    extra = (settings_data or {}).get("local_log_dirs") or []
     out = {}
     for name, fn in (("claude", lambda: P_claude.detect()), ("codex", lambda: P_codex.detect()),
-                     ("local", lambda: P_local.detect(extra)), ("gpu", lambda: P_gpu.detect())):
+                     ("local", lambda: detect_local(settings_data)), ("gpu", lambda: P_gpu.detect())):
         try:
             out[name] = fn()
         except Exception:

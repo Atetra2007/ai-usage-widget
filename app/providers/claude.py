@@ -20,11 +20,26 @@ def default_dir():
     return os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(os.path.expanduser("~"), ".claude")
 
 
+def _log_files(claude_dir):
+    """检测和 token 统计共用日志位置，找到第一个文件即可确认有本机日志。"""
+    patterns = [os.path.join(claude_dir, "projects", "**", "*.jsonl")]
+    appdata = os.environ.get("APPDATA")
+    if appdata:
+        for name in ("local-agent-mode-sessions", "claude-code-sessions"):
+            patterns.append(os.path.join(appdata, "Claude", name, "**", "projects", "**", "*.jsonl"))
+    for pattern in patterns:
+        for path in glob.iglob(pattern, recursive=True):
+            if os.path.isfile(path):
+                yield path
+
+
 def detect(claude_dir=None):
-    """ok = 已登录 Claude Code；no_login = 装了但没登录；missing = 没装。"""
+    """ok = 有订阅登录；logs_only = 只有本机日志；no_login = 有目录但没登录；missing = 没装。"""
     d = claude_dir or default_dir()
     if os.path.exists(os.path.join(d, ".credentials.json")):
         return {"status": "ok", "path": d}
+    if next(_log_files(d), None) is not None:
+        return {"status": "logs_only", "path": d}
     if os.path.isdir(d):
         return {"status": "no_login", "path": d}
     return {"status": "missing", "path": d}
@@ -166,7 +181,8 @@ class ClaudeCollector:
         if now() < self.next_poll:
             return
         if not os.path.exists(self.cred_path):
-            self.error = "not_logged_in"
+            self.usage = self.usage_ts = None
+            self.error = None if next(_log_files(self.dir), None) is not None else "not_logged_in"
             self.next_poll = now() + 30
             return
         try:
@@ -254,14 +270,7 @@ class ClaudeCollector:
         return rows
 
     def scan_tokens(self):
-        files = glob.glob(os.path.join(self.dir, "projects", "**", "*.jsonl"), recursive=True)
-        appdata = os.environ.get("APPDATA")
-        if appdata:  # Claude 桌面版在本机运行的会话（Code / 本地 Cowork）各自带一个 .claude 目录
-            files += glob.glob(os.path.join(appdata, "Claude", "local-agent-mode-sessions", "**",
-                                            "projects", "**", "*.jsonl"), recursive=True)
-            files += glob.glob(os.path.join(appdata, "Claude", "claude-code-sessions", "**",
-                                            "projects", "**", "*.jsonl"), recursive=True)
-        files = sorted(set(files))
+        files = sorted(set(_log_files(self.dir)))
         self.log_files = len(files)
         seen = {}
         for fp in files:
@@ -286,14 +295,17 @@ class ClaudeCollector:
 
     def build(self):
         td, tt = self.history.totals("claude")
-        st = {"ok": self.usage is not None, "logged_in": os.path.exists(self.cred_path),
-              "error": self.error, "today": td, "total": tt, "updated": self.usage_ts,
+        logged_in = os.path.exists(self.cred_path)
+        logs_only = not logged_in and bool(getattr(self, "log_files", 0))
+        st = {"ok": self.usage is not None or logs_only, "logged_in": logged_in, "logs_only": logs_only,
+              "error": None if logs_only else self.error, "today": td, "total": tt,
+              "updated": None if logs_only else self.usage_ts,
               "five_hour": None, "weekly": None, "week": self.history.last_days("claude"),
               "log_files": getattr(self, "log_files", None)}
         q = self.history.day("claude_quota")
         st["quota_today"] = ({"weekly": q.get("week10", 0) / 10, "five_hour": q.get("five10", 0) / 10}
-                             if q else None)
-        if self.usage:
+                             if q and not logs_only else None)
+        if self.usage and not logs_only:
             for name in ("five_hour", "weekly"):
                 if name in self.usage:
                     st[name] = window_info(*self.usage[name])

@@ -7,9 +7,9 @@
 
 [English](README.en.md) | 中文 · [下载最新版](https://github.com/Atetra2007/ai-usage-widget/releases/latest) · [更新日志](CHANGELOG.md)
 
-一个 Windows 小组件，实时显示 **Claude**、**Codex** 的剩余额度，以及**本地大模型**（Bionic / LM Studio）的生成速度和 token 用量。可以浮在桌面上、嵌在任务栏里，或者只放托盘图标；额度快用完时提醒你换个工具，还能在几个 Codex 账号或空间之间手动切换（不用退出再登录），在 LM Studio 里的几个本地模型之间一键切换。
+一个 Windows 小组件，实时显示 **Claude**、**Codex** 的剩余额度，以及**本地大模型**（Bionic / LM Studio / Basalt）的生成速度和 token 用量。可以浮在桌面上、嵌在任务栏里，或者只放托盘图标；额度快用完时提醒你换个工具，还能在几个 Codex 账号或空间之间手动切换（不用退出再登录），在 LM Studio 里的几个本地模型之间一键切换。
 
-> **v1.2.4 新增**：本地模型可以在卡片和右键菜单里直接切换，列出 LM Studio 里的全部模型，按每个模型自己保存的设置加载。[全部更新日志](CHANGELOG.md)
+> **v1.2.5 新增**：支持 Basalt 本地推理服务，直接读它的接口显示实时速度，一键启动 / 停止服务。[全部更新日志](CHANGELOG.md)
 
 ![桌面模式：三种样式的胶囊和展开的卡片](docs/preview_zh.png)
 
@@ -39,7 +39,7 @@
 - **Codex 手动切号**（默认关闭）：保存几个账号或空间，点一下就切换，对话、项目和设置都共用；列表自动用空间名，并显示每个身份的 5 小时和周额度。不再用的号可以在设置里删掉。登录信息加密保存在本机，只在你点按钮时切换，不会按额度自动换号。[用法](#codex-手动切号)
 - **本地模型切换**：卡片里点本地模型的状态行，就会列出 LM Studio 里的全部模型（服务没开也能列），点「加载」就换过去：先卸掉正在用的，再按 LM Studio 里给这个模型保存的设置加载。正在生成时会先问一句。没加载时点「加载」，加载的是上次那个。
 - **右键菜单**：在小组件或托盘图标上右键，不用打开卡片就能切 Codex 身份、切换 / 卸载本地模型、换显示位置。卡片关着时，切号或加载完成会弹一条系统通知。
-- **自动识别 + 手动勾选**：第一次启动自动检测你装了哪些工具，只显示勾选的项目；只勾一项时会显示更多细节。可开机自启。
+- **自动识别 + 手动勾选**：第一次启动自动勾选识别到的来源并展开主卡片，顶部提示可进入设置修改；没有识别到时显示使用条件和「重新检测」。只有 Claude Code 本机日志、没有订阅登录也能识别并显示 token 用量。只显示勾选的项目；只勾一项时会显示更多细节。可开机自启。
 
 <p align="center"><img src="docs/settings_zh.png" width="380" alt="设置"></p>
 
@@ -58,9 +58,10 @@
 | 项目 | 需要什么 |
 |---|---|
 | Claude 额度 | 安装 [Claude Code](https://docs.claude.com/en/docs/claude-code/setup)，用订阅账号（Pro / Max）登录一次。小组件读取它的登录凭证查询额度，之后不用 Claude Code 也行。 |
-| Claude 今日 token | 只统计 Claude Code 的用量（网页版 / 桌面版聊天的 token 本地没有记录；额度百分比不受影响，是所有入口共用的）。 |
-| Codex | 安装并登录 Codex（CLI 或 App），用过一次就会有会话记录。只有每周额度的套餐会显示为「每周额度」。默认还会用 Codex 的登录信息查询实时额度（设置里「Codex 实时额度」可以关掉）。 |
+| Claude 今日 token | 读取 Claude Code 的本机会话日志；API key / 中转站用户没有订阅登录时也能显示今日、累计 token 和七天柱状图，此时不显示订阅额度。网页版等不在本机留日志的聊天不计入 token；订阅额度百分比是所有入口共用的。 |
+| Codex | 用 Codex（CLI 或 App）生成本机会话日志即可统计 token，API key / 中转站用户也可用；没有订阅额度时显示「暂无数据」。订阅用户默认还会用登录信息查询实时额度（设置里「Codex 实时额度」可以关掉），只有每周额度的套餐显示为「每周额度」。 |
 | 本地模型 | 用 [LM Studio Bionic](https://lmstudio.ai) 或 LM Studio 跑 GGUF 模型。其他 llama.cpp 服务器可在 `settings.json` 的 `local_log_dirs` 里加日志目录。 |
+| Basalt | 装好并在跑的 Basalt 推理服务（默认 `127.0.0.1:8080`，安装在 `D:\AI\Basalt`；不一样的话改 `settings.json` 里的 `basalt_url` 和 `basalt_dir`）。检测到它就用它的 `/health`、`/slots` 读实时状态，从它的服务日志统计 token；「加载」/「卸载」运行它自带的 `scripts\start.ps1` / `stop.ps1`。 |
 | 切换本地模型 | LM Studio（Bionic 用的也是它的引擎）。小组件通过 LM Studio 本机的接口（`127.0.0.1:1234`）和它自带的 `lms` 命令列出、加载、卸载模型，服务没开时会自动启动。加载时用 LM Studio 里给每个模型保存的设置。 |
 | 显存 | NVIDIA 显卡（通过 `nvidia-smi`）。 |
 
@@ -115,7 +116,7 @@
 - Claude 和 Codex 的额度接口都是官方客户端内部使用的**非公开接口**，随时可能变化或失效。
 - 访问令牌过期时，小组件默认按 Claude Code 的方式刷新并写回 `~/.claude/.credentials.json`（写前会备份为 `.credentials.json.bak`）。极少数情况下和 Claude Code 同时刷新可能需要重新登录一次；不想要可以在设置里关掉，关掉后令牌过期时会提示你运行一次 `claude`。
 - 本地模型的逐字实时速度需要读取 llama.cpp 的 `/slots` 接口；Bionic 的内置服务器需要密钥，读不到时生成中显示的是最近几次的平均速度（标注「估算」），每条回复结束后用真实速度更新。
-- 本地模型的列表、加载和卸载只和本机的 LM Studio 打交道（`127.0.0.1` 上的接口和 `lms` 命令），不联网。
+- 本地模型的列表、加载和卸载只和本机的 LM Studio 或 Basalt 打交道（`127.0.0.1` 上的接口、`lms` 命令、Basalt 自带的启动 / 停止脚本），不联网。
 - 本项目与 Anthropic、OpenAI、LM Studio 无关。
 
 ## 数据位置
@@ -147,9 +148,9 @@ app/
   tray.py          托盘图标、右键菜单、系统通知
   settings.py      设置、自动识别、开机自启
   paths.py         资源与数据目录
-  providers/       每个数据来源一个模块（claude / codex / local / gpu），codex_switch.py 是手动切号，lmctl.py 是本地模型加载 / 切换
+  providers/       每个数据来源一个模块（claude / codex / local / gpu），codex_switch.py 是手动切号，lmctl.py 是本地模型加载 / 切换，basalt.py 是 Basalt 的采集和加载 / 卸载
   ui/index.html    界面（含中英文案）
-tests/             切号、任务栏和本地模型切换的测试
+tests/             切号、任务栏、本地模型切换和 Basalt 的测试
 ```
 
 想加新的数据来源：在 `providers/` 里写一个带 `detect()` 和采集类的模块，再在 `settings.py` 和界面里注册即可。

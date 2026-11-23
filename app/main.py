@@ -17,6 +17,7 @@ if APP_DIR not in sys.path:
 
 import paths  # noqa: E402
 import settings as S  # noqa: E402
+from providers import basalt as P_basalt  # noqa: E402
 from providers import claude as P_claude  # noqa: E402
 from providers import codex as P_codex  # noqa: E402
 from providers import codex_switch as P_switch  # noqa: E402
@@ -25,7 +26,7 @@ from providers import local as P_local  # noqa: E402
 from providers import lmctl as P_lmctl  # noqa: E402
 from providers.common import FileCache, History  # noqa: E402
 
-VERSION = "1.2.4"
+VERSION = "1.2.5"
 TITLE = "AI Usage Widget"
 IS_WIN = sys.platform == "win32"
 DATA = paths.data_dir()
@@ -78,13 +79,17 @@ class Engine:
         self.history = History(os.path.join(DATA, "history.json"))
         self.claude = P_claude.ClaudeCollector(P_claude.default_dir(), self.cache, self.history, DATA,
                                                st.get("claude_poll_seconds", 180), st.get("claude_refresh", True))
-        self.switch = P_switch.CodexSwitcher(P_codex.codex_home(), os.path.join(DATA, "codex_vault"))
+        self.switch = P_switch.CodexSwitcher(P_codex.codex_home(), os.path.join(DATA, "codex_vault"),
+                                             on_error=lambda: log_error("codex switch: carry projects"))
         self.codex = P_codex.CodexCollector(P_codex.default_dir(), self.cache, self.history, DATA, self._codex_opts)
         self._local_dirs = None
+        self._local_key = None
+        self._mode_at = 0
         self.local = None
+        self._lm_std = P_lmctl.LMControl(state_path=os.path.join(DATA, "lmctl.json"))  # 本地模型加载 / 卸载 / 切换
+        self.lmctl = self._lm_std
         self._make_local()
         self.gpu = None
-        self.lmctl = P_lmctl.LMControl(state_path=os.path.join(DATA, "lmctl.json"))  # 本地模型加载 / 卸载 / 切换
         self.detect = S.detect_all(st.data)
         self.lock = threading.Lock()
         self.state = {}
@@ -92,11 +97,35 @@ class Engine:
         self.ending = threading.Event()  # 收到了关机 / 注销通知（watch_session_end）
         self._slots_logged = None
 
+    def _basalt_mode(self, url, root, dirs):
+        """Basalt 可达就用它；没开时，装了 Basalt 而且没有 LM Studio / llama.cpp 日志也用它（这样「加载」能把服务拉起来）。"""
+        if P_basalt.probe(url):
+            return True
+        if not P_basalt.installed(root):
+            return False
+        if isinstance(self.local, P_basalt.BasaltCollector):
+            return True  # 已经在用 Basalt：服务关了也别切回去
+        return not P_local.detect([d for d in dirs if d]).get("sources")
+
     def _make_local(self):
+        """每 10 秒判断一次用 Basalt 还是 LM Studio / llama.cpp 日志。"""
+        if self.local is not None and time.time() - self._mode_at < 10:
+            return
+        self._mode_at = time.time()
+        url = self.st.get("basalt_url") or P_basalt.DEFAULT_URL
+        root = self.st.get("basalt_dir") or P_basalt.DEFAULT_DIR
         dirs = [d for _, d in P_local.default_dirs()] + list(self.st.get("local_log_dirs") or [])
-        if dirs != self._local_dirs:
-            self._local_dirs = dirs
+        key = ("basalt", url, root) if self._basalt_mode(url, root, dirs) else ("logs", tuple(dirs))
+        if key == self._local_key:
+            return
+        self._local_key = key
+        if key[0] == "basalt":
+            self.local = P_basalt.BasaltCollector(url, root, self.cache, self.history)
+            self.lmctl = P_basalt.BasaltControl(url, root)
+        else:
             self.local = P_local.LocalCollector(dirs, self.cache, self.history)
+            self.lmctl = self._lm_std
+        log_debug(f"local engine: {key[0]}")
 
     def on(self, k):
         return bool((self.st.get("sources") or {}).get(k))
@@ -155,7 +184,7 @@ class Engine:
                 log_debug(f"local slots: {self.local.slots_status} (port {self.local.port})")
         enabled = {k: self.on(k) for k in S.SOURCES}
         seen = set(self.st.get("seen") or [])
-        new = [k for k, v in self.detect.items() if v.get("status") == "ok" and not enabled.get(k) and k not in seen]
+        new = [k for k, v in self.detect.items() if S.detected(v) and not enabled.get(k) and k not in seen]
         st = {"ts": time.time(), "version": VERSION, "enabled": enabled, "detect": self.detect, "new": new,
               "claude": self.claude.build() if enabled["claude"] else None,
               "codex": self.codex.state if enabled["codex"] else None,
@@ -169,6 +198,7 @@ class Engine:
         """设置改动后立刻刷新一遍。"""
         self.claude.next_poll = 0
         self.codex.kick()
+        self._mode_at = 0  # 设置改了：重新判断用哪个本地引擎
         if self.local:
             self.local._last_full = 0
         for fn in (self._detect, self._slow, self._claude, self._codex_api, self._gpu, self._fast):
@@ -482,7 +512,7 @@ class Api:
         SETTINGS.update(patch or {})
         if "sources" in (patch or {}):
             seen = set(SETTINGS.get("seen") or [])
-            seen |= {k for k, v in ENGINE.detect.items() if v.get("status") == "ok"}
+            seen |= {k for k, v in ENGINE.detect.items() if S.detected(v)}
             SETTINGS.update({"seen": sorted(seen)})
         ENGINE.kick()
         if {"display", "taskbar_style", "tray_icon", "sources"} & set(patch or {}):
@@ -491,7 +521,7 @@ class Api:
 
     def finish_setup(self):
         SETTINGS.first_run = False
-        seen = {k for k, v in ENGINE.detect.items() if v.get("status") == "ok"}
+        seen = {k for k, v in ENGINE.detect.items() if S.detected(v)}
         SETTINGS.update({"seen": sorted(seen | set(SETTINGS.get("seen") or []))})
 
     def redetect(self):

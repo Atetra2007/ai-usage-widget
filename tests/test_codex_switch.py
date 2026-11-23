@@ -336,6 +336,201 @@ class Switching(Base):
         self.assertFalse(hasattr(self.s, "rename"))
 
 
+def owner(pair):
+    return sw.owner_id(identity(json.loads(auth(*pair))))
+
+
+# Codex 自己算作“按账号存”的全局键（真实列表更长，这里够测试用）
+ACCOUNT_GLOBALS = sw.PROJECT_KEYS + sw.THREAD_KEYS + ("selected-project", "queued-follow-ups")
+SHARED_ATOMS = {"window-layout"}
+
+
+def codex_start(state, ident):
+    """照 Codex 26.11 的 selectRendererOwner 写的：启动时登录的人和 owner 对不上，就换成那个人自己那份。"""
+    t, r = state.get(sw.RENDERER_KEY), sw.owner_id(ident)
+    if t is None or t["owner"] == r:
+        return
+    atoms = state.get("electron-persisted-atom-state", {})
+    n = dict(t["inactive"])
+    if t["owner"] is not None:
+        n[t["owner"]] = {"atoms": {k: v for k, v in atoms.items() if k not in SHARED_ATOMS},
+                         "globals": {k: state[k] for k in ACCOUNT_GLOBALS if k in state}}
+    o = n.pop(r, None)
+    state["electron-persisted-atom-state"] = {**(o["atoms"] if o else {}),
+                                              **{k: v for k, v in atoms.items() if k in SHARED_ATOMS}}
+    for k in ACCOUNT_GLOBALS:
+        if o and k in o["globals"]:
+            state[k] = o["globals"][k]
+        else:
+            state.pop(k, None)
+    state[sw.RENDERER_KEY] = {"owner": r, "inactive": n}
+
+
+PROJECTS = {"local-projects": {"p1": {"id": "p1", "name": "研发"}, "p2": {"id": "p2", "name": "qqbot"}},
+            "project-order": ["p2", "p1"], "thread-project-assignments": {"t1": {"projectId": "p1"}},
+            "projectless-thread-ids": ["t0"], "selected-project": {"type": "local", "projectId": "p1"}}
+
+
+class CarryProjects(Base):
+    def setUp(self):
+        super().setUp()
+        self.state_path = os.path.join(self.home, sw.STATE_FILE)
+        self.errors = []
+        self.s.on_error = lambda: self.errors.append(1)
+
+    def write_state(self, d, bak=True):
+        for p in (self.state_path, self.state_path + ".bak") if bak else (self.state_path,):
+            with open(p, "w", encoding="utf-8") as f:
+                json.dump(d, f, ensure_ascii=False, separators=(",", ":"))
+
+    def state(self, suffix=""):
+        with open(self.state_path + suffix, encoding="utf-8") as f:
+            return json.load(f)
+
+    def base_state(self, cur, extra=None, inactive=None):
+        """cur 正在用，现在这份有 extra 里的全局键；inactive 是其他账号收起来的。"""
+        return {"electron-main-window-bounds": {"x": 1}, "electron-persisted-atom-state": {"window-layout": 1, "drafts": "a"},
+                sw.RENDERER_KEY: {"owner": owner(cur), "inactive": inactive or {}}, **(extra or {})}
+
+    def test_owner_matches_codex_formula(self):
+        import hashlib
+        self.assertEqual(identity(json.loads(auth(*A1)))["user_id"], "u-a@x.test")
+        self.assertEqual(owner(A1), hashlib.sha256(b'["u-a@x.test","ws-a1"]').hexdigest())
+        self.assertNotEqual(owner(A1), owner(A2))   # 同一个人的两个空间也算两份
+        self.assertIsNone(sw.owner_id({"account_id": "x"}))
+
+    def test_switch_keeps_current_projects(self):
+        self.setup_two()                          # 现在是 B
+        self.write_state(self.base_state(B, PROJECTS))
+        self.s.switch(sid(A1))
+        st = self.state()
+        self.assertEqual(self.s.carried, "kept")
+        self.assertEqual(st[sw.RENDERER_KEY]["owner"], owner(A1))
+        self.assertEqual(st["local-projects"], PROJECTS["local-projects"])
+        self.assertEqual(self.state(".bak"), st)
+        before = self.base_state(B, PROJECTS)
+        before[sw.RENDERER_KEY]["owner"] = owner(A1)
+        self.assertEqual(st, before)              # 除了 owner 什么都没动
+        codex_start(st, identity(json.loads(auth(*A1))))
+        self.assertEqual(st["local-projects"], PROJECTS["local-projects"])   # Codex 打开后项目还在
+        self.assertEqual(st["electron-persisted-atom-state"]["drafts"], "a")
+        self.assertEqual(len(os.listdir(self.s.state_backups)), 1)
+
+    def test_switch_back_and_forth_never_loses_projects(self):
+        self.setup_two()
+        self.write_state(self.base_state(B, PROJECTS))
+        for pair in (A1, B, A1, B):
+            self.s.switch(sid(pair))
+            st = self.state()
+            codex_start(st, identity(json.loads(auth(*pair))))
+            st["thread-project-assignments"] = {**st["thread-project-assignments"], "t-" + pair[1]: {"projectId": "p2"}}
+            self.write_state(st)                  # 在这个号上又开了个聊天放进 p2
+        st = self.state()
+        self.assertEqual(st["local-projects"], PROJECTS["local-projects"])
+        self.assertEqual(set(st["thread-project-assignments"]), {"t1", "t-ws-a1", "t-ws-b"})
+
+    def test_restores_projects_hidden_by_earlier_switch(self):
+        """用户现在的情况：以前切号后 Codex 给了一份空的，项目留在另一个号收起来的那份里。"""
+        self.setup_two()                          # 现在是 B，什么项目都没有，只有切过来后新开的聊天 t9
+        hidden = {"atoms": {"drafts": "old"}, "globals": dict(PROJECTS)}
+        small = {"atoms": {}, "globals": {"queued-follow-ups": {}}}
+        self.write_state(self.base_state(B, {"projectless-thread-ids": ["t9"], "thread-workspace-root-hints": {"t9": "d:\\x"}},
+                                         {"0" * 64: hidden, owner(A2): small}))
+        self.s.switch(sid(A1))
+        st = self.state()
+        self.assertEqual(self.s.carried, "restored")
+        self.assertEqual(st[sw.RENDERER_KEY]["owner"], owner(B))          # 让 Codex 自己换
+        self.assertEqual(st[sw.RENDERER_KEY]["inactive"]["0" * 64], hidden)  # 原来那份不动
+        codex_start(st, identity(json.loads(auth(*A1))))
+        self.assertEqual(st["local-projects"], PROJECTS["local-projects"])
+        self.assertEqual(st["thread-project-assignments"], PROJECTS["thread-project-assignments"])
+        self.assertEqual(st["projectless-thread-ids"], ["t0", "t9"])      # 新聊天也带上了
+        self.assertEqual(st["thread-workspace-root-hints"], {"t9": "d:\\x"})
+        self.assertEqual(st["electron-persisted-atom-state"]["window-layout"], 1)
+        # B 那份被 Codex 收起来了，再切回 B 也有项目
+        self.write_state(st)
+        self.s.switch(sid(B))
+        self.assertEqual(self.s.carried, "kept")
+        st = self.state()
+        codex_start(st, identity(json.loads(auth(*B))))
+        self.assertEqual(st["local-projects"], PROJECTS["local-projects"])
+
+    def test_restore_picks_the_one_with_most_projects(self):
+        self.setup_two()
+        one = {"atoms": {}, "globals": {"local-projects": {"p9": {}}, "project-order": ["p9"]}}
+        self.write_state(self.base_state(B, {}, {"1" * 64: one, "2" * 64: {"atoms": {}, "globals": dict(PROJECTS)}}))
+        self.s.switch(sid(A1))
+        self.assertEqual(self.state()[sw.RENDERER_KEY]["inactive"][owner(A1)]["globals"]["local-projects"],
+                         PROJECTS["local-projects"])
+
+    def test_target_already_has_the_projects(self):
+        self.setup_two()
+        d = self.base_state(B, {}, {owner(A1): {"atoms": {}, "globals": dict(PROJECTS)}})
+        self.write_state(d)
+        self.s.switch(sid(A1))
+        self.assertIsNone(self.s.carried)         # Codex 自己就会换回来，不用改
+        self.assertEqual(self.state(), d)
+        self.assertFalse(os.path.exists(self.s.state_backups))
+
+    def test_nothing_to_do(self):
+        self.setup_two()
+        cases = [{"electron-main-window-bounds": {"x": 1}, **PROJECTS},          # 旧版 Codex：本来就共用
+                 self.base_state(A1, PROJECTS),                                    # 本来就是 A1 的
+                 self.base_state(B, {}, {"1" * 64: {"atoms": {}, "globals": {}}})]  # 哪里都没有项目
+        for d in cases:
+            self.write_state(d)
+            with open(self.state_path, "rb") as f:
+                before = f.read()
+            self.s.switch(sid(A1))
+            with open(self.state_path, "rb") as f:
+                self.assertEqual(f.read(), before)
+            self.assertIsNone(self.s.carried)
+            self.login(B)
+        self.assertFalse(os.path.exists(self.s.state_backups))
+
+    def test_no_state_file(self):
+        self.setup_two()
+        self.s.switch(sid(A1))
+        self.assertIsNone(self.s.carried)
+        self.assertEqual(sorted(os.listdir(self.home)), ["auth.json"])
+
+    def test_broken_state_does_not_block_switch(self):
+        self.setup_two()
+        with open(self.state_path, "wb") as f:
+            f.write(b"{not json")
+        self.s.switch(sid(A1))
+        self.assertEqual(self.on_disk(), auth(*A1))   # 号照样切了
+        self.assertEqual(self.s.carried, "error")
+        self.assertEqual(self.errors, [1])
+        with open(self.state_path, "rb") as f:
+            self.assertEqual(f.read(), b"{not json")
+        self.assertEqual(len(self.launched), 1)
+
+    def test_unicode_and_lone_surrogate_survive(self):
+        self.setup_two()
+        with open(self.state_path, "w", encoding="utf-8") as f:
+            f.write('{"%s":{"owner":"%s","inactive":{}},"local-projects":{"p":{"name":"电路（二）\\ud800"}}}'
+                    % (sw.RENDERER_KEY, owner(B)))
+        self.s.switch(sid(A1))
+        self.assertEqual(self.s.carried, "kept")
+        self.assertEqual(self.state()["local-projects"]["p"]["name"], "电路（二）\ud800")
+
+    def test_state_backups_are_capped_and_restorable(self):
+        self.setup_two()
+        self.write_state(self.base_state(B, PROJECTS))
+        first = self.state()
+        for n in range(sw.MAX_STATE_BACKUPS + 3):
+            self.s.switch(sid(A1) if n % 2 == 0 else sid(B))
+            st = self.state()
+            st["n"] = n                           # Codex 用的时候文件会变，每次备份内容不同
+            self.write_state(st)
+        files = sorted(os.listdir(self.s.state_backups))
+        self.assertLessEqual(len(files), sw.MAX_STATE_BACKUPS)
+        with open(os.path.join(self.s.state_backups, files[-1]), encoding="utf-8") as f:
+            self.assertIn("local-projects", json.load(f))
+        self.assertNotEqual(first, self.state())
+
+
 class WorkspaceNames(Base):
     def test_parse_list_and_map_formats(self):
         rows = {"accounts": [{"id": "ws", "name": " 研发组 ", "structure": "workspace"},

@@ -131,7 +131,12 @@ body.open.up .pill{border-bottom:0;border-top:1px solid var(--line)}
 svg.sp{display:block;width:100%;height:26px;margin:7px 0 4px;overflow:visible}
 .alert{margin-top:10px;padding-top:8px;border-top:1px solid var(--line);font-size:11px;color:var(--warn)}
 .alert.bad{color:var(--bad)}
-.empty{padding:16px 0 6px;color:var(--ink2);font-size:12px}
+.empty{padding:16px 0 6px;color:var(--ink2);font-size:12px}.empty a+a{margin-left:14px}
+.setup{display:flex;align-items:flex-start;gap:6px;padding-top:10px;font-size:11px;color:var(--ink3)}
+.setup>span{flex:1;min-width:0}.setup button{flex:none;padding:0 3px}
+.needs{margin:8px 0}.needs .rt{padding:4px 0}
+#cWeek,#xWeek{height:42px}
+#cNote,#xNote{margin-bottom:0}
 .tools{display:flex;justify-content:space-between;align-items:center;margin-top:6px;opacity:.55;transition:opacity .2s}
 body.open:hover .tools{opacity:1}
 body.setting .tools{display:none}
@@ -299,15 +304,20 @@ body.m-tb #strip:hover,body.m-tb.open #strip{background:var(--hover)}
   </div>
   <div class="card" id="card">
     <div id="vMain">
+      <div class="setup hide" id="setupBanner"><span><span id="setupText"></span><a id="setupGo" data-t="setup_settings"></a></span><button id="setupClose">×</button></div>
       <div class="sec" id="sC">
         <div class="top"><span class="nm">Claude</span><span class="big" id="cV">—</span></div>
         <div class="tr"><i id="cB"></i><s id="cP" class="hide"></s></div>
         <div class="mt"><span id="cM1"></span><span id="cM2"></span></div>
+        <svg class="sp hide" id="cWeek" viewBox="0 0 264 42" preserveAspectRatio="none" role="img"></svg>
+        <p class="note hide" id="cNote" data-t="claude_tokens_only"></p>
       </div>
       <div class="sec" id="sX">
         <div class="top"><span class="nm">Codex<em id="xA"></em></span><span class="big" id="xV">—</span></div>
         <div class="tr"><i id="xB"></i><s id="xP" class="hide"></s></div>
         <div class="mt"><span id="xM1"></span><span id="xM2"></span></div>
+        <svg class="sp hide" id="xWeek" viewBox="0 0 264 42" preserveAspectRatio="none" role="img"></svg>
+        <p class="note hide" id="xNote" data-t="claude_tokens_only"></p>
         <div class="oas hide" id="xO"></div>
         <div class="oas swb hide" id="xW"></div>
       </div>
@@ -318,7 +328,10 @@ body.m-tb #strip:hover,body.m-tb.open #strip{background:var(--hover)}
         <div class="ctl hide" id="lC"><span class="lf" id="lCf"><span id="lCs"></span></span><button id="lCb"></button></div>
         <div class="lms hide" id="lL"></div>
       </div>
-      <div class="empty hide" id="empty"><span data-t="empty"></span> <a id="emptyGo" data-t="open_settings"></a></div>
+      <div class="empty hide" id="empty"><span id="emptyText"></span>
+        <div class="needs" id="emptyNeeds"></div>
+        <a id="emptyDetect" data-t="redetect"></a><a id="emptyGo" data-t="open_settings"></a>
+      </div>
       <div class="alert hide" id="al"></div>
     </div>
     <div class="set hide" id="vSet">
@@ -357,11 +370,13 @@ body.m-tb #strip:hover,body.m-tb.open #strip{background:var(--hover)}
 const $=id=>document.getElementById(id);
 const I18N={
 zh:{setup_hint:'点这里设置',empty:'还没有选择要显示的内容。',open_settings:'打开设置',show_what:'显示内容',options:'选项',
+ setup_found:'已识别到 {0} · ',empty_none:'暂未识别到可显示的数据。',setup_settings:'可在设置里修改',dismiss:'关闭提示',redetect:'重新检测',
+ claude_tokens_only:'仅统计本机 token 用量（没有订阅登录）',week_tokens:'最近 7 天 token 用量',empty_local_need:'运行本地 GGUF 模型；其他 llama.cpp 日志目录可在设置里添加',
  opt_refresh:'Claude 令牌过期时自动刷新',opt_codex_live:'Codex 实时额度（含其他账号）',opt_autostart:'开机自启',opt_fullscreen:'全屏程序时自动隐藏',opt_margin:'吸附时离屏幕边缘',opt_lang:'语言',opt_style:'样式',lang_auto:'跟随系统',
  done:'完成',settings:'设置',back:'返回',pin:'固定',unpin:'取消',refresh:'刷新',quit:'退出',st_smoke:'烟灰',st_frost:'白雾',st_clear:'悬浮',st_acrylic:'亚克力',
  local_model:'本地模型',src_claude:'Claude 额度',src_codex:'Codex 额度',src_local:'本地模型速度与用量',src_gpu:'显卡显存',
- d_claude_ok:'已检测到 Claude Code 登录',d_claude_no_login:'已安装 Claude Code 但未登录：在终端运行 claude 登录一次',d_claude_missing:'未检测到。需要安装 Claude Code 并用订阅账号登录',
- d_codex_ok:'已检测到 Codex 会话记录',d_codex_no_sessions:'已安装 Codex，暂无会话记录（用一次后出现）',d_codex_missing:'未检测到 Codex',
+ d_claude_ok:'已检测到 Claude Code 登录',d_claude_logs_only:'检测到 Claude Code 的本机日志（没有订阅登录）：只显示 token 用量',d_claude_no_login:'已安装 Claude Code 但未登录：在终端运行 claude 登录一次',d_claude_missing:'未检测到。安装 Claude Code 并使用一次可统计 token；订阅额度需用订阅账号登录',
+ d_codex_ok:'已检测到 Codex 会话记录',d_codex_no_sessions:'已安装 Codex，暂无会话记录（用一次后出现）',d_codex_missing:'未检测到 Codex：安装 CLI 或 App 并使用一次生成会话记录',
  d_local_ok:'已检测到：{0}',d_local_missing:'未检测到 Bionic / LM Studio 日志',d_gpu_ok:'已检测到 NVIDIA 显卡',d_gpu_missing:'未检测到 nvidia-smi（仅支持 N 卡）',
  how_install:'安装说明',new_badge:'新',data_dir:'数据目录',
  tip_popup:'弹窗模式：悬停展开\n点一下切到胶囊模式',tip_pill:'胶囊模式：只显示胶囊，方便拖动\n点一下切到弹窗模式',tip_today:'本地模型今日 token',
@@ -374,7 +389,7 @@ zh:{setup_hint:'点这里设置',empty:'还没有选择要显示的内容。',op
  sw_e_cockpit:'请先退出 Cockpit Tools，它会和切号抢同一份令牌',sw_e_foreign:'还有 Codex 命令行在运行，请先结束它',sw_e_unsaved:'当前登录还没保存，请先保存',sw_e_auth_unknown:'当前不是 ChatGPT 登录，未改动',sw_e_close_failed:'Codex 没能关闭，未切换',sw_e_slot_unreadable:'这个身份读不出来，请重新登录一次',sw_e_no_login:'当前没有登录',sw_e_running:'Codex 正在运行',sw_e_failed:'操作失败，详见 error.log',
  e_not_logged_in:'未登录 Claude Code',e_token_expired:'令牌已过期 · 运行一次 claude 刷新',e_refresh_failed:'令牌刷新失败 · 运行一次 claude 重新登录',e_network:'网络错误，稍后重试',e_http:'额度接口 HTTP {0}',
  lm_unloaded:'模型已卸载',lm_loading:'加载中 {0}',lm_unloading:'卸载中…',lm_loaded:'已加载',lm_took:'用时 {0} 秒',lm_load:'加载',lm_unload:'卸载',lm_err:'失败：{0}',lm_load_x:'加载 {0}',lm_ask:'正在生成，换成 {0} 会中断它',lm_swap:'换',lm_none:'LM Studio 里还没有模型',lm_listing:'读取模型列表…',
- le_no_model:'LM Studio 里没找到这个模型',le_server_down:'LM Studio 服务启动失败',le_no_lms:'找不到 lms 命令',le_auth:'LM Studio 开启了 API 鉴权',
+ le_no_model:'LM Studio 里没找到这个模型',le_server_down:'LM Studio 服务启动失败',le_no_lms:'找不到 lms 命令',le_auth:'LM Studio 开启了 API 鉴权',le_basalt_lazy:'Basalt 不接受外部加载，下次请求时会自动加载',le_no_basalt:'找不到 Basalt 的启动脚本',le_timeout:'等待超时',
  generating:'生成中',estimated:'生成中 · 估算',idle:'空闲',not_loaded:'未加载',no_logs:'没找到本地模型日志',vram:'显存 {0}/{1}G',
  a_out_local:'{0} 快用完了，简单任务交给本地',a_out_other:'{0} 快用完了，{1} 还剩 {2}%',a_out:'{0} 5 小时额度快用完了',a_fast:'{0} 偏快，预计 {1} 用完',a_week:'{0} 本周额度只剩 {1}%',a_vram:'显存快满了，可能溢出变慢',
  h_display:'显示位置',opt_display:'放在',d_desktop:'桌面',d_taskbar:'任务栏',d_tray:'托盘',opt_tbstyle:'任务栏样式',tbs_stack:'双行',tbs_row:'单行',tbs_ring:'环形',
@@ -386,11 +401,13 @@ zh:{setup_hint:'点这里设置',empty:'还没有选择要显示的内容。',op
  n_switched:'已切换到 {0}',n_switch_failed:'切号没有成功',n_loaded:'{0} 已加载',n_unloaded:'本地模型已卸载',n_lm_failed:'本地模型操作失败',
  m:'{0}分钟',wk:['周日','周一','周二','周三','周四','周五','周六']},
 en:{setup_hint:'Click to set up',empty:'Nothing selected to show yet.',open_settings:'Open settings',show_what:'Show',options:'Options',
+ setup_found:'Detected {0} · ',empty_none:'No sources found yet.',setup_settings:'Change in settings',dismiss:'Dismiss hint',redetect:'Detect again',
+ claude_tokens_only:'Local token usage only (no subscription login)',week_tokens:'Token usage over the last 7 days',empty_local_need:'Run a local GGUF model; add other llama.cpp log folders in settings',
  opt_refresh:'Auto-refresh expired Claude token',opt_codex_live:'Live Codex usage (all accounts)',opt_autostart:'Start with Windows',opt_fullscreen:'Hide over fullscreen apps',opt_margin:'Snap margin',opt_lang:'Language',opt_style:'Style',lang_auto:'System',
  done:'Done',settings:'Settings',back:'Back',pin:'Pin',unpin:'Unpin',refresh:'Refresh',quit:'Quit',st_smoke:'Smoke',st_frost:'Frost',st_clear:'Clear',st_acrylic:'Acrylic',
  local_model:'Local model',src_claude:'Claude usage',src_codex:'Codex usage',src_local:'Local model speed & tokens',src_gpu:'GPU memory',
- d_claude_ok:'Claude Code login found',d_claude_no_login:'Claude Code installed but not logged in — run claude once',d_claude_missing:'Not found. Install Claude Code and log in with your subscription',
- d_codex_ok:'Codex sessions found',d_codex_no_sessions:'Codex installed, no sessions yet',d_codex_missing:'Codex not found',
+ d_claude_ok:'Claude Code login found',d_claude_logs_only:'Local Claude Code logs found (no subscription login): token usage only',d_claude_no_login:'Claude Code installed but not logged in — run claude once',d_claude_missing:'Not found. Install and use Claude Code to count tokens; subscription limits also need a subscription login',
+ d_codex_ok:'Codex sessions found',d_codex_no_sessions:'Codex installed, no sessions yet',d_codex_missing:'Codex not found: install the CLI or app and use it once to create session logs',
  d_local_ok:'Found: {0}',d_local_missing:'No Bionic / LM Studio logs found',d_gpu_ok:'NVIDIA GPU found',d_gpu_missing:'nvidia-smi not found (NVIDIA only)',
  how_install:'How to install',new_badge:'new',data_dir:'Data folder',
  tip_popup:'Popup mode: expands on hover\nClick for pill mode',tip_pill:'Pill mode: stays compact for easy dragging\nClick for popup mode',tip_today:'Local model tokens today',
@@ -403,7 +420,7 @@ en:{setup_hint:'Click to set up',empty:'Nothing selected to show yet.',open_sett
  sw_e_cockpit:'Quit Cockpit Tools first: it competes for the same tokens',sw_e_foreign:'A Codex CLI is still running, end it first',sw_e_unsaved:'Save the current login first',sw_e_auth_unknown:'Not a ChatGPT login, nothing changed',sw_e_close_failed:'Could not close Codex, nothing switched',sw_e_slot_unreadable:'This identity cannot be read, sign in again',sw_e_no_login:'Not signed in',sw_e_running:'Codex is running',sw_e_failed:'Failed, see error.log',
  e_not_logged_in:'Claude Code not logged in',e_token_expired:'token expired · run claude once',e_refresh_failed:'token refresh failed · run claude to log in',e_network:'network error, retrying',e_http:'usage API HTTP {0}',
  lm_unloaded:'model unloaded',lm_loading:'loading {0}',lm_unloading:'unloading…',lm_loaded:'loaded',lm_took:'took {0}s',lm_load:'Load',lm_unload:'Unload',lm_err:'failed: {0}',lm_load_x:'Load {0}',lm_ask:'Generating — switching to {0} interrupts it',lm_swap:'Switch',lm_none:'No models in LM Studio yet',lm_listing:'Reading models…',
- le_no_model:'Model not found in LM Studio',le_server_down:'LM Studio server did not start',le_no_lms:'lms command not found',le_auth:'LM Studio API auth is on',
+ le_no_model:'Model not found in LM Studio',le_server_down:'LM Studio server did not start',le_no_lms:'lms command not found',le_auth:'LM Studio API auth is on',le_basalt_lazy:'Basalt refuses outside load requests; it loads on the next request',le_no_basalt:'Basalt start script not found',le_timeout:'timed out',
  generating:'generating',estimated:'generating · est.',idle:'idle',not_loaded:'not loaded',no_logs:'no local model logs found',vram:'VRAM {0}/{1}G',
  a_out_local:'{0} is almost out — use the local model for simple tasks',a_out_other:'{0} is almost out — {1} has {2}% left',a_out:'{0} 5-hour limit almost used up',a_fast:'{0} is burning fast — out by {1}',a_week:'{0} has only {1}% of its weekly limit left',a_vram:'VRAM almost full — may slow down',
  h_display:'Where to show',opt_display:'Show on',d_desktop:'Desktop',d_taskbar:'Taskbar',d_tray:'Tray',opt_tbstyle:'Taskbar style',tbs_stack:'Two lines',tbs_row:'One line',tbs_ring:'Rings',
@@ -414,7 +431,7 @@ en:{setup_hint:'Click to set up',empty:'Nothing selected to show yet.',open_sett
  tip_alt:'{0} has {1}% left',tip_alt_menu:'{0} has {1}% left, right-click to switch',
  n_switched:'Switched to {0}',n_switch_failed:'Switch failed',n_loaded:'{0} loaded',n_unloaded:'Local model unloaded',n_lm_failed:'Local model action failed',
  m:'{0}m',wk:['Sun','Mon','Tue','Wed','Thu','Fri','Sat']}};
-let LANG='zh',S=null,SETDATA=null,view='main';
+let LANG='zh',S=null,SETDATA=null,view='main',firstRun=false;
 let pinned=false,open=false,openTimer=null,lastH='',mode='popup',hover=false,dragging=false,downAt=null,leftAt=0;
 // 显示位置（Python 的 Api._ui）：display 是实际的（任务栏放不下时会是 tray），want 是设置里选的
 let UI={display:'desktop',want:'desktop',style:'stack',open:'click'},uiKey='',openK=null,lmPrev=null,stripTip='',KS_NEED='',FLASH={},tbTipT=null,tbTipOn=false;
@@ -438,18 +455,30 @@ async function api(name,...a){try{if(window.pywebview&&pywebview.api&&pywebview.
 function level(w,st){if(!w)return'';if(w.used>=st.danger)return'bad';if(w.used>=st.warn||(w.ahead&&w.eta))return'warn';return''}
 function quota(p,key,st){
   const d=st[key];let w=live(d&&d.five_hour),wk=live(d&&d.weekly);
+  const logsOnly=!!(d&&d.logs_only);  // 没有订阅登录、只有本机日志：不画额度，改画七天 token
+  if(logsOnly)w=wk=null;
   const wkOnly=!w&&!!wk;if(wkOnly){w=wk;wk=null}  // 只有每周额度的套餐：主进度条显示每周
   const V=$(p+'V'),B=$(p+'B'),P=$(p+'P');let lv='';
+  B.parentElement.classList.toggle('hide',logsOnly);$(p+'M1').classList.toggle('hide',logsOnly);
+  $(p+'Week').classList.toggle('hide',!logsOnly);$(p+'Note').classList.toggle('hide',!logsOnly);if(logsOnly)tokenWeek(p,d.week);
   if(w){lv=level(w,st);V.innerHTML=remPct(w)+'<small>%</small>';V.className='big '+lv;B.style.width=w.used+'%';B.className=lv;
     if(w.pace!=null){P.classList.remove('hide');P.style.left='calc('+w.pace+'% - 1px)'}else P.classList.add('hide');
     $(p+'M1').textContent=(wkOnly?t('week_only')+' · ':'')+resetTxt(w)+(wk?' · '+t('weekly',remPct(wk)):'')}
   else{V.textContent='—';V.className='big';B.style.width='0';P.classList.add('hide');
-    $(p+'M1').textContent=d&&d.error?errText(d.error,key):(d&&key==='codex'&&(d.ok===false||d.account)?t('no_data'):t('loading'))}
-  const M2=$(p+'M2'),qt=d&&d.quota_today;
+    $(p+'M1').textContent=logsOnly?'':d&&d.error?errText(d.error,key):(d&&key==='codex'?t('no_data'):t('loading'))}
+  V.classList.toggle('hide',logsOnly);
+  const M2=$(p+'M2'),qt=!logsOnly&&d&&d.quota_today;
   M2.textContent=d?t('today_total',fmt(d.today),fmt(d.total)):'';  // 今天用掉的额度百分比放在悬停提示里
   if(qt){const pc=v=>String(+(+v).toFixed(1));M2.dataset.tip=t('tip_quota',(d.weekly||!d.five_hour)?t('q_week',pc(qt.weekly)):t('q_five',pc(qt.five_hour)))}
   else M2.dataset.tip='';
-  return {w,wk,wkOnly,lv,txt:w?remPct(w)+'%':'—'};
+  return {w,wk,wkOnly,lv,txt:w?remPct(w)+'%':logsOnly?fmt(d.today):'—'};  // 没有额度可显示时，胶囊 / 任务栏条上放今日 token
+}
+function tokenWeek(p,days){
+  const rows=(Array.isArray(days)?days:[]).slice(-7),vals=rows.map(x=>Math.max(0,+x[1]||0)),max=Math.max(1,...vals);
+  const box=$(p+'Week');box.setAttribute('aria-label',t('week_tokens'));
+  box.innerHTML=rows.map((x,i)=>{const h=vals[i]/max*26,c=(i+.5)*264/7,day=String(x[0]);
+    return '<g data-tip="'+esc(day+' · '+fmt(vals[i])+' token')+'"><rect x="'+(c-9)+'" y="'+(28-h)+'" width="18" height="'+h+'" rx="1" fill="var(--bar)"/>'+
+      '<text x="'+c+'" y="40" text-anchor="middle" font-size="9" fill="var(--ink3)">'+esc(day.slice(5))+'</text></g>'}).join('');
 }
 // Codex 多账号：标题旁显示当前号，下面列出其他号；返回额度最充足的其他号（用来提示切号）
 function accounts(st){
@@ -542,6 +571,7 @@ function render(st){
   const on=keys.filter(k=>en[k]);
   ['C','X','L'].forEach((c,i)=>{$('p'+c).classList.toggle('hide',!en[keys[i]]);$('s'+c).classList.toggle('hide',!en[keys[i]])});
   $('pN').classList.toggle('hide',on.length>0);$('empty').classList.toggle('hide',on.length>0);
+  renderSetup(st);
   const single=on.length===1,Q={};
   for(const [k,p,pp] of [['claude','c','pc'],['codex','x','px']]){
     if(!en[k])continue;const q=Q[k]=quota(p,k,st);
@@ -591,7 +621,7 @@ const lmLast=C=>C&&C.last&&(C.models||[]).some(m=>m.key===C.last)?C.last:null;
 function lmCtl(C){
   const box=$('lC');box.classList.toggle('hide',!C);if(!C){lmList(null);return}
   const s=C.state,b=$('lCb'),busy=s==='loading'||s==='unloading';let txt;
-  if(s==='loading')txt=t('lm_loading',mmss(C.elapsed));
+  if(s==='loading')txt=t('lm_loading',mmss(C.elapsed)+(C.percent!=null?' · '+C.percent+'%':''));  // Basalt 会报加载进度
   else if(s==='unloading')txt=t('lm_unloading');
   else if(s==='loaded')txt=t('lm_loaded')+(C.last_load?' · '+t('lm_took',Math.round(C.last_load)):'');
   else txt=t('lm_unloaded');
@@ -652,7 +682,7 @@ function stripItems(st,Q,alt){
   if(en.local){const L=st.local||{},C=st.lmctl,cs=C&&C.state,gen=!!L.generating,busy=cs==='loading'||cs==='unloading';
     const up=C?cs==='loaded':L.loaded;
     const it={k:'local',local:true,n:t('k_local'),v:L.ok?String(Math.round(gen?(L.speed||0):0)):'—',lv:gen?'live':busy?'busy':(up?'ok':''),spk:L.timeline};
-    if(busy){it.n=t(cs==='loading'?'k_loading':'k_unloading');it.st=cs==='loading'?mmss(C.elapsed):'…';it.ind=true}
+    if(busy){it.n=t(cs==='loading'?'k_loading':'k_unloading');it.st=cs==='loading'?(C.percent!=null?C.percent+'%':mmss(C.elapsed)):'…';it.ind=true}
     else if(C&&!up){it.off=true;it.v=t('k_off')}
     items.push(it)}
   return items}
@@ -718,11 +748,34 @@ window.menuLocal=async(kind,key)=>{  // 右键菜单：选模型 / 要确认的�
   runLocal(false,key)};
 document.addEventListener('contextmenu',e=>{e.preventDefault();hideTip();hideTbTip();api('context_menu')});
 const SRC=[['claude','src_claude'],['codex','src_codex'],['local','src_local'],['gpu','src_gpu']];
+const detected=d=>!!d&&(d.status==='ok'||d.status==='logs_only');
 function detText(k,d){d=d||{status:'missing'};if(k==='local'&&d.status==='ok')return t('d_local_ok',(d.sources||[]).map(x=>x.name).join(' / '));return t('d_'+k+'_'+d.status)}
+const installLink=d=>d&&d.status==='missing'?' <a data-url="https://docs.claude.com/en/docs/claude-code/setup">'+t('how_install')+'</a>':'';
+function renderSetup(st){
+  const det=st.detect||{},names=[['claude','Claude'],['codex','Codex'],['local',t('local_model')]],found=names.filter(([k])=>detected(det[k])).map(([,name])=>name);
+  $('setupBanner').classList.toggle('hide',!firstRun||!found.length);$('setupText').textContent=t('setup_found',found.join(LANG==='zh'?'、':', '));  // 什么都没识别到时下面的空状态已经说明了，不再重复一行
+  $('setupClose').setAttribute('aria-label',t('dismiss'));
+  if(['claude','codex','local'].some(k=>(st.enabled||{})[k]))return;
+  $('emptyText').textContent=t(found.length?'empty':'empty_none');
+  $('emptyNeeds').innerHTML=names.map(([k,name])=>{const d=det[k]||{status:'missing'};
+    return '<div class="rt"><b>'+esc(name)+'</b><p>'+esc(detText(k,d))+(k==='claude'?installLink(d):'')+(k==='local'&&!detected(d)?(LANG==='zh'?'。':'. ')+t('empty_local_need'):'')+'</p></div>'}).join('');
+}
+function finishSetup(){
+  if(!firstRun)return;firstRun=false;$('setupBanner').classList.add('hide');api('finish_setup');requestAnimationFrame(fit);
+}
+$('setupClose').onclick=()=>{const first=firstRun;finishSetup();if(first){pinned=false;updPin()}};$('setupGo').onclick=()=>openSettings();
+$('emptyNeeds').onclick=e=>{if(e.target.dataset.url)api('open_url',e.target.dataset.url)};
+let detBusy=false;
+$('emptyDetect').onclick=async()=>{if(detBusy)return;detBusy=true;
+  try{let d=await api('redetect');if(!d)return;
+    if(firstRun){const sources=Object.fromEntries(SRC.filter(([k])=>detected((d.detect||{})[k])).map(([k])=>[k,true]));
+      if(Object.keys(sources).length)d=await api('save_settings',{sources})||d}  // 只在首次引导里自动勾选，老用户仍自己选择
+    SETDATA=d;if(S){S.detect=d.detect;S.enabled=d.settings.sources;render(S)}await pull();
+  }finally{detBusy=false}};
 function renderSet(){
   const D=SETDATA;if(!D)return;const st=D.settings,src=st.sources||{},det=D.detect||{},seen=new Set(st.seen||[]);
-  $('srcRows').innerHTML=SRC.map(([k,lab])=>{const d=det[k]||{status:'missing'},ok=d.status==='ok';
-    const link=(k==='claude'&&d.status==='missing')?' <a data-url="https://docs.claude.com/en/docs/claude-code/setup">'+t('how_install')+'</a>':'';
+  $('srcRows').innerHTML=SRC.map(([k,lab])=>{const d=det[k]||{status:'missing'},ok=detected(d);
+    const link=k==='claude'?installLink(d):'';
     const nb=ok&&!src[k]&&!seen.has(k)?'<span class="badge">'+t('new_badge')+'</span>':'';
     return '<div class="row'+(src[k]?' on':'')+(k==='gpu'?' sub':'')+'" data-k="'+k+'"><span class="ck"></span><span class="rt"><b>'+t(lab)+'</b>'+nb+'<p class="'+(ok?'okt':'')+'">'+detText(k,d)+link+'</p></span></div>'}).join('');
   $('srcRows').querySelectorAll('.row').forEach(r=>r.onclick=e=>{if(e.target.dataset.url){api('open_url',e.target.dataset.url);return}
@@ -747,7 +800,7 @@ async function saveSet(patch){
 function showView(v){view=v;$('vMain').classList.toggle('hide',v!=='main');$('vSet').classList.toggle('hide',v!=='set');document.body.classList.toggle('setting',v==='set');
   if(v==='set'){loadSet();pullSw();api('redetect').then(d=>{if(d){SETDATA=d;renderSet()}})}
   updSetBtn();if(S)render(S);lastH='';requestAnimationFrame(fit)}
-function openSettings(){pinned=true;updPin();setOpen(true);showView('set')}
+function openSettings(){finishSetup();pinned=true;updPin();setOpen(true);showView('set')}
 function closeSet(){swSetOpen=false;swDel=null;swSetErr='';showView('main');api('finish_setup')}
 $('bSet').onclick=()=>{view==='set'?closeSet():openSettings()};
 $('emptyGo').onclick=openSettings;
@@ -776,7 +829,7 @@ function fit(){if(document.body.classList.contains('m-tr')&&!open)return Promise
 async function setOpen(v){if(open===v)return;open=v;
   if(v){hideTbTip();if(!hover)leftAt=Date.now()+1500;pullSw();  // 点开（不是悬停开）的：鼠标一直没进来也给 4 秒
     if(UI.display==='desktop'){const i=await api('init');if(i)document.body.classList.toggle('up',!!i.up)}}
-  else{hideTip();if(view==='set')showView('main');if(swOpen||lmOpen){swOpen=null;lmOpen=false;lmAsk=null;if(S)render(S)}}
+  else{finishSetup();hideTip();if(view==='set')showView('main');if(swOpen||lmOpen){swOpen=null;lmOpen=false;lmAsk=null;if(S)render(S)}}
   document.body.classList.toggle('open',v);if(tipEl&&$('tip').classList.contains('on'))placeTip();
   requestAnimationFrame(async()=>{await fit();api('card',v)})}  // 窗口先按新大小摆好，仅托盘模式下再显示 / 藏起来
 // 提示浮窗（代替系统 title 黑框）：内容写在 data-tip 里。只画在现有窗口内，不改窗口大小（每次改大小 WebView 都会闪一帧）
@@ -861,7 +914,7 @@ window.addEventListener('pywebviewready',async()=>{let i=null;
   for(let n=0;n<30&&!i;n++){i=await api('init');if(!i)await new Promise(r=>setTimeout(r,1000))}
   if(i){applyUI(i.ui);bdApply({dark:!!i.dark,accent:i.accent});setStyle(i.style||'smoke',false);setMode(i.mode||'popup',false);setLang(i.lang||'auto');
     document.body.classList.toggle('up',!!i.up&&UI.display==='desktop');
-    if(i.first_run)openSettings()}
+    if(i.first_run){firstRun=true;pinned=true;updPin();setOpen(true);if(S)render(S)}}  // 固定住，不然 4 秒后自动收起，提示还没看到就没了
   pull();setTimeout(()=>api('snap'),1500)});
 pull();
 </script>

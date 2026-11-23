@@ -197,6 +197,13 @@ def quota_item(key, st, L):
     return {"kind": "ring", "pct": pct, "arc": round(w["used"]), "lv": lv, "tip": "\n".join(lines)}
 
 
+def load_text(C):
+    """加载计时，Basalt 报了进度就跟在后面：1:05 · 42%。"""
+    e = int((C or {}).get("elapsed") or 0)
+    p = (C or {}).get("percent")
+    return f"{e // 60}:{e % 60:02d}" + (f" · {p}%" if p is not None else "")
+
+
 def local_state(st):
     L, C = st.get("local") or {}, st.get("lmctl")
     cs = C.get("state") if C else None
@@ -210,8 +217,7 @@ def local_item(st, Ls):
     model = pretty_model(L.get("model")) or Ls["local"]
     lines = [f"{model}  {round(L.get('speed') or 0) if gen else 0} tok/s" if L.get("ok") else model]
     if busy:
-        e = int((C or {}).get("elapsed") or 0)
-        state = Ls["loading"].format(f"{e // 60}:{e % 60:02d}") if cs == "loading" else Ls["unloading"]
+        state = Ls["loading"].format(load_text(C)) if cs == "loading" else Ls["unloading"]
     elif not L.get("ok") and not C:
         state = Ls["no_logs"]
     else:
@@ -519,8 +525,7 @@ class Tray:
             L, C, cs, gen, busy, up = local_state(st)
             models, loaded = C.get("models") or [], C.get("loaded") or []
             if busy:
-                e = int(C.get("elapsed") or 0)
-                state = Ls["loading"].format(f"{e // 60}:{e % 60:02d}") if cs == "loading" else Ls["unloading"]
+                state = Ls["loading"].format(load_text(C)) if cs == "loading" else Ls["unloading"]
             elif up:
                 state = Ls["m_loaded"].format(", ".join(lm_name(C, k) for k in loaded) or pretty_model(L.get("model")))
             else:
