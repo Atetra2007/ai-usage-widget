@@ -3,7 +3,7 @@
 每个版本的说明会自动出现在 GitHub Release 页面上。
 Each section below becomes the notes of the matching GitHub release.
 
-## v1.2.5 — 2026-11-13
+## v1.2.5 — 2026-12-03
 
 **新增**
 
