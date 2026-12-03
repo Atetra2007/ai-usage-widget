@@ -144,5 +144,92 @@ class ClaudeLogs(unittest.TestCase):
         self.assertFalse(c.build()["logs_only"])
 
 
+class ClaudeLogin(unittest.TestCase):
+    """Claude Code 登录过期：refresh token 到期或被吊销时提示重新 /login，重新登录（文件变了）后马上恢复。不联网。"""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(prefix="aiw-claude-login-")
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.home = self.root / "claude"
+        self.home.mkdir()
+        self.data = self.root / "data"
+        self.data.mkdir()
+        self.env = patch.dict(os.environ, {"APPDATA": str(self.root / "appdata")})
+        self.env.start()
+        self.addCleanup(self.env.stop)
+        self.calls = []
+        self.token_reply = None  # None = 令牌接口不该被调用
+        self.net = patch.object(claude.urllib.request, "urlopen", side_effect=self._urlopen)
+        self.net.start()
+        self.addCleanup(self.net.stop)
+        self.c = claude.ClaudeCollector(str(self.home), FileCache(str(self.data / "cache.json")),
+                                        History(str(self.data / "history.json")), str(self.data))
+
+    def _urlopen(self, req, timeout=None):
+        import io
+        import urllib.error
+        url = req.full_url
+        self.calls.append(url)
+        if url == claude.CLAUDE_USAGE_URL:
+            return io.BytesIO(json.dumps({"five_hour": {"utilization": 12, "resets_at": None}}).encode())
+        r = self.token_reply
+        if r is None:
+            raise AssertionError("不该去换令牌")
+        if isinstance(r, tuple):
+            raise urllib.error.HTTPError(url, r[0], "x", {}, io.BytesIO(r[1]))
+        return io.BytesIO(json.dumps(r).encode())
+
+    def creds(self, exp_in, rexp_in=None, token="old"):
+        import time
+        o = {"accessToken": token, "refreshToken": "rt-" + token, "expiresAt": int((time.time() + exp_in) * 1000),
+             "subscriptionType": "pro"}
+        if rexp_in is not None:
+            o["refreshTokenExpiresAt"] = int((time.time() + rexp_in) * 1000)
+        p = self.home / ".credentials.json"
+        p.write_text(json.dumps({"claudeAiOauth": o}), encoding="utf-8")
+        return p
+
+    def poll(self):
+        self.c.next_poll = 0
+        self.c.poll_usage()
+        return self.c.error
+
+    def test_refresh_token_past_deadline(self):
+        self.creds(-3600, rexp_in=-60)
+        self.assertEqual(self.poll(), "login_expired")
+        self.assertEqual(self.calls, [])  # 本地就知道过期了，不联网
+        self.assertEqual(self.poll(), "login_expired")
+        self.assertEqual(self.calls, [])
+        p = self.creds(8 * 3600, rexp_in=30 * 86400, token="new")  # 在命令行重新 /login
+        os.utime(p, (os.path.getmtime(p) + 5, os.path.getmtime(p) + 5))
+        self.assertIsNone(self.poll())
+        self.assertEqual(self.calls, [claude.CLAUDE_USAGE_URL])
+
+    def test_valid_access_token_still_used_after_refresh_deadline(self):
+        self.creds(3600, rexp_in=-60)  # 访问令牌还没过期：照常查
+        self.assertIsNone(self.poll())
+
+    def test_invalid_grant_means_login_expired(self):
+        self.creds(-3600)
+        self.token_reply = (400, b'{"error": "invalid_grant", "error_description": "Refresh token not found or invalid"}')
+        self.assertEqual(self.poll(), "login_expired")
+        self.assertEqual(self.calls, [claude.CLAUDE_TOKEN_URLS[0]])  # 不用再试第二个地址
+        self.assertEqual(self.poll(), "login_expired")
+        self.assertEqual(len(self.calls), 1)  # 文件没变：不再联网
+
+    def test_other_refresh_errors_unchanged(self):
+        self.creds(-3600)
+        self.token_reply = (500, b"oops")
+        self.assertEqual(self.poll(), "refresh_failed")
+
+    def test_refresh_still_works(self):
+        self.creds(-3600, rexp_in=86400)
+        self.token_reply = {"access_token": "fresh", "refresh_token": "rt-fresh", "expires_in": 28800}
+        self.assertIsNone(self.poll())
+        o = json.loads((self.home / ".credentials.json").read_text(encoding="utf-8"))["claudeAiOauth"]
+        self.assertEqual(o["accessToken"], "fresh")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -49,6 +49,23 @@ class TokenExpired(Exception):
     pass
 
 
+class LoginExpired(Exception):
+    """Claude Code 的登录本身失效了（refresh token 到期或被吊销）：换不了新令牌，只能在命令行重新 /login。
+    Claude 桌面版的登录是另一份，不会写 .credentials.json。"""
+
+
+def _oauth_error(http_error):
+    """令牌接口出错时返回的 {"error": "invalid_grant", ...} -> "invalid_grant"；读不出来返回 None。"""
+    try:
+        d = json.loads(http_error.read().decode("utf-8", "replace"))
+    except Exception:
+        return None
+    e = d.get("error") if isinstance(d, dict) else None
+    if isinstance(e, dict):
+        e = e.get("type") or e.get("code")
+    return e if isinstance(e, str) else None
+
+
 class ClaudeCollector:
     def __init__(self, claude_dir, cache, history, data_dir, poll_seconds=180, allow_refresh=True):
         self.allow_refresh = allow_refresh
@@ -63,6 +80,7 @@ class ClaudeCollector:
         self.usage = None
         self.usage_ts = None
         self.error = None
+        self._dead_mtime = None  # 登录失效时 .credentials.json 的修改时间，文件变了（重新登录）才再查
         self.state = {"ok": False}
         try:  # 重启后先显示上一次的额度，不用等第一次查询
             last = os.path.join(data_dir, "claude_last_response.json")
@@ -91,6 +109,11 @@ class ClaudeCollector:
                 with urllib.request.urlopen(req, timeout=20) as r:
                     resp = json.loads(r.read().decode())
                 break
+            except urllib.error.HTTPError as e:
+                if e.code in (400, 401) and _oauth_error(e) == "invalid_grant":
+                    raise LoginExpired() from None  # 服务器说这份 refresh token 不能用了，换个地址也一样
+                last_err = e
+                resp = None
             except Exception as e:  # noqa
                 last_err = e
                 resp = None
@@ -123,10 +146,13 @@ class ClaudeCollector:
         creds = self._read_creds()
         o = creds["claudeAiOauth"]
         exp = (o.get("expiresAt") or 0) / 1000
+        rexp = (o.get("refreshTokenExpiresAt") or 0) / 1000
         if force or exp - now() < 300:
+            if not self.allow_refresh and exp > now():
+                return o["accessToken"], o.get("subscriptionType")
+            if rexp and rexp <= now():
+                raise LoginExpired()  # refresh token 有最后期限，过了就只能重新登录，不用再去试
             if not self.allow_refresh:
-                if exp > now():
-                    return o["accessToken"], o.get("subscriptionType")
                 raise TokenExpired()
             creds = self._refresh(creds)
         return creds["claudeAiOauth"]["accessToken"], creds["claudeAiOauth"].get("subscriptionType")
@@ -186,6 +212,13 @@ class ClaudeCollector:
             self.next_poll = now() + 30
             return
         try:
+            mtime = os.path.getmtime(self.cred_path)
+        except OSError:
+            mtime = None
+        if self.error == "login_expired" and mtime == self._dead_mtime:
+            self.next_poll = now() + 30  # 登录文件没变（还没重新 /login）：不联网，重新登录后 30 秒内恢复
+            return
+        try:
             data, plan = self._fetch_usage()
             self.usage = self._parse_usage(data)
             self.plan = plan
@@ -201,6 +234,10 @@ class ClaudeCollector:
             self.error = f"http_{e.code}"
             self.backoff = min(900, self.backoff * 2) if e.code == 429 else self.poll
             self.next_poll = now() + self.backoff
+        except LoginExpired:
+            self.error = "login_expired"
+            self._dead_mtime = mtime
+            self.next_poll = now() + 30
         except TokenExpired:
             self.error = "token_expired"
             self.next_poll = now() + 60

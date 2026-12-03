@@ -14,6 +14,7 @@ Each section below becomes the notes of the matching GitHub release.
 
 **改动**
 
+- Claude Code 的登录过期（refresh token 到了最后期限或被吊销）时，Claude 一栏显示「Claude Code 登录已过期 · 在终端运行 claude 后输入 /login」，不再笼统地报「令牌刷新失败」，也不再反复去换令牌；在命令行重新登录后 30 秒内恢复。
 - 没有 Basalt 的电脑上一切照旧：LM Studio / Bionic / llama.cpp 日志和 LM Studio 的加载切换都不变。
 
 **English**
@@ -22,6 +23,7 @@ Each section below becomes the notes of the matching GitHub release.
 - With Basalt, "Load" runs Basalt's own `scripts\start.ps1` (hidden window) and shows the elapsed time and progress percentage; "Unload" runs `scripts\stop.ps1`. If the server is up but the model was unloaded, the widget asks Basalt to load it and, if refused, says it will load on the next request. The model list shows the one model from Basalt's config.
 - New settings `basalt_url` and `basalt_dir` in `settings.json`, defaulting to `http://127.0.0.1:8080` and `D:\AI\Basalt`.
 - **Saved Codex accounts renew their tokens**: with manual Codex switching on, saved identities not in use get a new access token once less than 2 days are left (checked at startup and regularly), so switching to one no longer shows "login expired". Settings → Saved accounts has a new "Refresh all tokens" button. Codex still refreshes the account in use itself; accounts also stored in another switcher, or any while Cockpit Tools is running, are skipped. Identities whose refresh token no longer works say to sign in again after switching.
+- When the Claude Code login expires (its refresh token reached its deadline or was revoked), the Claude row says "Claude Code login expired · run claude in a terminal and type /login" instead of a generic "token refresh failed", and stops retrying the refresh; it recovers within 30 seconds of logging in again.
 - Nothing changes on PCs without Basalt: LM Studio / Bionic / llama.cpp logs and LM Studio loading and switching work as before.
 
 ## v1.2.4 — 2026-11-08

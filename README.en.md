@@ -85,6 +85,7 @@ The percentages show how much is **left**, turning yellow below 30% and red belo
 ## FAQ
 
 - **Claude shows "usage API HTTP 401" or "token expired"**: run `claude` once in a terminal to log in again. Turning on "Auto-refresh expired Claude token" in settings makes this rarer.
+- **Claude shows "Claude Code login expired"**: Claude Code logins have a final deadline, after which no new token can be issued. Run `claude` in a terminal and type `/login`; the widget recovers within 30 seconds. Signing in again in the Claude desktop app doesn't count: that's a separate login, and the widget reads Claude Code's `~/.claude/.credentials.json`.
 - **The local speed says "est."**: llama.cpp's `/slots` endpoint isn't reachable (Bionic's built-in server needs a key), so while generating the widget shows the average of recent replies and switches to the real speed when each reply finishes.
 - **The widget disappeared**: it hides over fullscreen games and videos and comes back when you leave fullscreen. If it never comes back, it may have quit: start it again, and attach `error.log` from the data folder if you report the problem.
 - **I can't see the tray icons**: Windows 11 hides new icons under ^ at the right of the taskbar. Open it and drag the icons onto the taskbar, or turn them on in Windows Settings → Personalization → Taskbar → Other system tray icons.
