@@ -29,6 +29,9 @@ class ClaudeLogs(unittest.TestCase):
         self.network = patch.object(claude.urllib.request, "urlopen", side_effect=AssertionError("测试不应联网"))
         self.network.start()
         self.addCleanup(self.network.stop)
+        self.cli = patch.object(claude, "find_cli", return_value=None)  # 不受这台电脑装没装 Claude Code 影响
+        self.cli.start()
+        self.addCleanup(self.cli.stop)
 
     def log(self, path=None, day=None, message="m1"):
         path = path or self.home / "projects" / "x" / "nested" / "y.jsonl"
@@ -51,7 +54,7 @@ class ClaudeLogs(unittest.TestCase):
 
     def test_nested_project_log_is_detected(self):
         self.log()
-        self.assertEqual(claude.detect(), {"status": "logs_only", "path": str(self.home)})
+        self.assertEqual(claude.detect(), {"status": "logs_only", "path": str(self.home), "cli": False})
 
     def test_each_desktop_log_location_is_detected_and_counted(self):
         for name in ("local-agent-mode-sessions", "claude-code-sessions"):
@@ -62,6 +65,13 @@ class ClaudeLogs(unittest.TestCase):
                 c.scan_tokens()
                 self.assertEqual(c.build()["today"], 20)
                 self.assertEqual(c.log_files, 1)
+
+    def test_cli_installed_without_login(self):
+        with patch.object(claude, "find_cli", return_value="C:/x/claude.exe"):
+            self.assertEqual(claude.detect()["status"], "no_login")  # 还没有 ~/.claude 目录也算装了没登录
+            self.assertTrue(claude.detect()["cli"])
+            self.log()
+            self.assertEqual(claude.detect(), {"status": "logs_only", "path": str(self.home), "cli": True})
 
     def test_unrelated_files_and_jsonl_directory_do_not_count(self):
         self.home.mkdir()
@@ -229,6 +239,126 @@ class ClaudeLogin(unittest.TestCase):
         self.assertIsNone(self.poll())
         o = json.loads((self.home / ".credentials.json").read_text(encoding="utf-8"))["claudeAiOauth"]
         self.assertEqual(o["accessToken"], "fresh")
+
+
+class FindCli(unittest.TestCase):
+    def test_path_first_then_local_bin(self):
+        with tempfile.TemporaryDirectory() as home,                 patch.dict(os.environ, {"USERPROFILE": home, "HOME": home}):
+            with patch.object(claude.shutil, "which", return_value="C:/npm/claude.cmd"):
+                self.assertEqual(claude.find_cli(), "C:/npm/claude.cmd")
+            with patch.object(claude.shutil, "which", return_value=None):
+                self.assertIsNone(claude.find_cli())
+                exe = Path(home) / ".local" / "bin" / ("claude.exe" if os.name == "nt" else "claude")
+                exe.parent.mkdir(parents=True)
+                exe.write_bytes(b"")
+                self.assertEqual(os.path.normcase(claude.find_cli()), os.path.normcase(str(exe)))
+
+
+class FakeProc:
+    def __init__(self):
+        self.code = None
+        self.killed = False
+
+    def poll(self):
+        return self.code
+
+    def terminate(self):
+        self.killed = True
+        self.code = 1
+
+
+class OneClickLogin(unittest.TestCase):
+    """一键登录：只启动写死的命令，看凭证文件出现 / 改写；不真的运行 claude、不联网。"""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(prefix="aiw-claude-oneclick-")
+        self.addCleanup(self.tmp.cleanup)
+        self.home = Path(self.tmp.name)
+        self.cred = self.home / ".credentials.json"
+        self.t = 1000.0
+        self.launched = []
+        self.proc = FakeProc()
+        self.done = []
+
+    def flow(self, cli="C:/x/claude.exe"):
+        def popen(args, **kw):
+            self.launched.append(args)
+            return self.proc
+        return claude.LoginFlow(str(self.home), find=lambda: cli, popen=popen, interval=0, clock=lambda: self.t)
+
+    def wait(self, f, until):
+        import time
+        for _ in range(500):
+            if f.state != "waiting":
+                break
+            until()
+            time.sleep(0.002)
+        return f.status()["state"]
+
+    def test_success_when_credentials_appear(self):
+        f = self.flow()
+        self.assertEqual(f.start(on_done=lambda: self.done.append(1))["state"], "waiting")
+        self.assertEqual(self.launched, [["C:/x/claude.exe", "auth", "login", "--claudeai"]])
+        self.assertEqual(self.wait(f, lambda: self.cred.write_text("{}", encoding="utf-8")), "ok")
+        for _ in range(100):
+            if self.done:
+                break
+            import time
+            time.sleep(0.002)
+        self.assertEqual(self.done, [1])
+
+    def test_relogin_detected_by_rewrite(self):
+        self.cred.write_text("{}", encoding="utf-8")
+        f = self.flow()
+        f.start()
+        self.assertEqual(self.wait(f, lambda: self.cred.write_text('{"new": 1}', encoding="utf-8")), "ok")
+
+    def test_only_one_flow_at_a_time(self):
+        f = self.flow()
+        f.start()
+        self.assertEqual(f.start()["state"], "waiting")
+        self.assertEqual(len(self.launched), 1)
+        f.cancel()
+
+    def test_console_closed_without_login(self):
+        f = self.flow()
+        f.start()
+        self.proc.code = 1
+        self.assertEqual(self.wait(f, lambda: None), "failed")
+
+    def test_timeout_kills_console(self):
+        f = self.flow()
+        f.start()
+
+        def later():
+            self.t += 400
+        self.assertEqual(self.wait(f, later), "timeout")
+        self.assertTrue(self.proc.killed)
+        self.t += 61
+        self.assertEqual(f.status()["state"], "idle")  # 结束的状态只显示一分钟
+
+    def test_cancel(self):
+        f = self.flow()
+        f.start(on_done=lambda: self.done.append(1))
+        self.assertEqual(f.cancel()["state"], "idle")
+        self.assertTrue(self.proc.killed)
+        self.cred.write_text("{}", encoding="utf-8")
+        import time
+        time.sleep(0.05)
+        self.assertEqual(f.status()["state"], "idle")
+        self.assertEqual(self.done, [])
+
+    def test_cli_missing(self):
+        f = self.flow(cli=None)
+        self.assertEqual(f.start()["state"], "cli_missing")
+        self.assertEqual(self.launched, [])
+
+    def test_needs_login(self):
+        self.assertFalse(claude.needs_login(None))
+        self.assertTrue(claude.needs_login({"logged_in": False, "logs_only": True}))
+        self.assertTrue(claude.needs_login({"logged_in": True, "error": "login_expired"}))
+        self.assertFalse(claude.needs_login({"logged_in": True, "error": "network"}))
+        self.assertFalse(claude.needs_login({"logged_in": True, "error": None}))
 
 
 if __name__ == "__main__":

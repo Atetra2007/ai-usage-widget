@@ -14,6 +14,7 @@ import time
 from ctypes import wintypes
 
 import taskbar
+from providers.claude import needs_login
 
 KEYS = ("claude", "codex", "local")   # 图标 uID 依次是 1、2、3（Windows 按 exe 路径 + uID 记住用户把哪个拖到了任务栏上）
 WM_APP = 0x8000
@@ -34,7 +35,8 @@ T = {
            "m_codex": "Codex · 当前：{0}", "m_unsaved": "还没保存", "m_switch_to": "切换到", "m_manage": "管理身份…",
            "m_local": "本地模型 · {0}", "m_loaded": "已加载 {0}", "m_pick": "切换模型", "m_load_pick": "加载模型", "m_pick_card": "选择模型…",
            "m_unload": "卸载", "m_unload_all": "全部卸载", "m_refresh": "刷新", "m_settings": "设置…", "m_display": "显示位置",
-           "d_desktop": "桌面", "d_taskbar": "任务栏", "d_tray": "托盘", "m_quit": "退出"},
+           "d_desktop": "桌面", "d_taskbar": "任务栏", "d_tray": "托盘", "m_quit": "退出",
+           "m_claude_login": "登录 Claude Code…", "m_claude_wait": "Claude Code · 等待浏览器授权…"},
     "en": {"reset_in": "resets in {0}", "window_reset": "window reset", "weekly": "week {0}%", "week_only": "weekly limit", "m": "{0}m",
            "wk": ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], "no_data": "no data", "fast": "burning fast, out by {0}",
            "alt": "{0} has {1}% left", "other": "Other account", "local": "Local model", "generating": "generating", "idle": "idle",
@@ -43,7 +45,8 @@ T = {
            "m_codex": "Codex · current: {0}", "m_unsaved": "not saved", "m_switch_to": "Switch to", "m_manage": "Manage identities…",
            "m_local": "Local model · {0}", "m_loaded": "{0} loaded", "m_pick": "Switch model", "m_load_pick": "Load model", "m_pick_card": "Choose model…",
            "m_unload": "Unload", "m_unload_all": "Unload all", "m_refresh": "Refresh", "m_settings": "Settings…",
-           "m_display": "Show on", "d_desktop": "Desktop", "d_taskbar": "Taskbar", "d_tray": "Tray", "m_quit": "Quit"},
+           "m_display": "Show on", "d_desktop": "Desktop", "d_taskbar": "Taskbar", "d_tray": "Tray", "m_quit": "Quit",
+           "m_claude_login": "Log in to Claude Code…", "m_claude_wait": "Claude Code · waiting for browser sign-in…"},
 }
 
 HWND, HICON, HMENU = wintypes.HWND, wintypes.HICON, wintypes.HMENU
@@ -541,6 +544,10 @@ class Tray:
                 add(root, Ls["m_pick_card"], ("models", None))  # 列表还没读到：打开卡片里的列表（会去读）
             if up and not busy:
                 add(root, Ls["m_unload_all" if len(loaded) > 1 else "m_unload"], ("unload", None))
+            sep(root)
+        if en.get("claude") and needs_login(st.get("claude")):  # 没登录 / 登录过期：一键登录
+            waiting = (st.get("claude_login") or {}).get("state") == "waiting"
+            add(root, Ls["m_claude_wait" if waiting else "m_claude_login"], None if waiting else ("claude_login", None))
             sep(root)
         add(root, Ls["m_refresh"], ("refresh", None))
         add(root, Ls["m_settings"], ("card", "set"))

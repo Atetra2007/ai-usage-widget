@@ -26,7 +26,7 @@ from providers import local as P_local  # noqa: E402
 from providers import lmctl as P_lmctl  # noqa: E402
 from providers.common import FileCache, History  # noqa: E402
 
-VERSION = "1.2.5"
+VERSION = "1.2.6"
 TITLE = "AI Usage Widget"
 IS_WIN = sys.platform == "win32"
 DATA = paths.data_dir()
@@ -36,6 +36,9 @@ TRAY_HINT = {  # 第一次换到仅托盘模式时弹的通知：Win11 默认把
     "en": ("Tray icons may be hidden under ^",
            "Click ^ at the right of the taskbar and drag the icons onto it, or turn them on in "
            "Settings → Personalization → Taskbar → Other system tray icons.")}
+CLAUDE_LOGIN_OK = {"zh": ("Claude Code 已登录", "订阅额度马上就会显示。"),
+                   "en": ("Claude Code is logged in", "Your subscription limits will show in a moment.")}
+CLAUDE_SETUP_URL = "https://docs.claude.com/en/docs/claude-code/setup"
 
 
 def log_debug(msg):
@@ -79,6 +82,7 @@ class Engine:
         self.history = History(os.path.join(DATA, "history.json"))
         self.claude = P_claude.ClaudeCollector(P_claude.default_dir(), self.cache, self.history, DATA,
                                                st.get("claude_poll_seconds", 180), st.get("claude_refresh", True))
+        self.claude_login = P_claude.LoginFlow(P_claude.default_dir())  # 一键登录 Claude Code
         self.switch = P_switch.CodexSwitcher(P_codex.codex_home(), os.path.join(DATA, "codex_vault"),
                                              on_error=lambda: log_error("codex switch: carry projects"))
         self.codex = P_codex.CodexCollector(P_codex.default_dir(), self.cache, self.history, DATA, self._codex_opts)
@@ -170,6 +174,11 @@ class Engine:
             self.codex.kick()  # 马上用新令牌查额度，「登录已过期」随之消失
         return r
 
+    def claude_logged_in(self):
+        """一键登录写好了凭证：重新检测，马上查额度。"""
+        self.claude.relogged()
+        self.kick()
+
     def _claude(self):
         if self.on("claude"):
             self.claude.allow_refresh = bool(self.st.get("claude_refresh", True))
@@ -197,6 +206,7 @@ class Engine:
         new = [k for k, v in self.detect.items() if S.detected(v) and not enabled.get(k) and k not in seen]
         st = {"ts": time.time(), "version": VERSION, "enabled": enabled, "detect": self.detect, "new": new,
               "claude": self.claude.build() if enabled["claude"] else None,
+              "claude_login": self.claude_login.status(),  # 空状态和设置里的「登录」链接也要看它
               "codex": self.codex.state if enabled["codex"] else None,
               "local": self.local.build(self.gpu) if enabled["local"] else None,
               "lmctl": self.lmctl.build() if enabled["local"] else None,
@@ -709,6 +719,22 @@ class Api:
     def refresh(self):
         ENGINE.kick()
 
+    # ---- 一键登录 Claude Code（凭证由 Claude Code 自己写，小工具只看文件有没有变）
+    def claude_login(self):
+        try:
+            return ENGINE.claude_login.start(on_done=self._claude_logged_in)
+        except Exception:
+            log_error("claude login")
+            return {"state": "failed"}
+
+    def claude_login_cancel(self):
+        return ENGINE.claude_login.cancel()
+
+    def _claude_logged_in(self):
+        log_debug("claude login: credentials written")
+        ENGINE.claude_logged_in()
+        self.notify("claude", *CLAUDE_LOGIN_OK[self._tray_lang()])
+
     # ---- 显示位置：桌面 / 任务栏 / 托盘
     def set_display(self, mode):
         SETTINGS.update({"display": mode})
@@ -921,6 +947,9 @@ class Api:
             if self._mode == "tray":
                 self._tray_anchor = None
             run_js(self, f"window.trayOpen&&trayOpen({json.dumps(arg)},true)", 5)
+        elif cmd == "claude_login":
+            if self.claude_login().get("state") == "cli_missing":
+                self.open_url(CLAUDE_SETUP_URL)
         elif cmd == "refresh":
             ENGINE.kick()
         elif cmd == "display":

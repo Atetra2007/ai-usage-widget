@@ -89,6 +89,7 @@ class FirstRun(unittest.TestCase):
         engine.detect = {"claude": {"status": "logs_only"}}
         engine.lock = threading.Lock()
         engine.claude = Mock()
+        engine.claude_login = Mock()
         engine._fast()
         self.assertEqual(engine.state["new"], ["claude"])
         st.update({"seen": ["claude"]})

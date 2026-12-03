@@ -3,6 +3,10 @@ import glob
 import json
 import os
 import re
+import shutil
+import subprocess
+import threading
+import time
 import urllib.error
 import urllib.request
 from collections import defaultdict
@@ -33,16 +37,131 @@ def _log_files(claude_dir):
                 yield path
 
 
+def find_cli():
+    """Claude Code 命令行在哪：先找 PATH，再找官方安装脚本的默认位置。只看文件，不运行它。"""
+    p = shutil.which("claude")
+    if p:
+        return p
+    exe = os.path.join(os.path.expanduser("~"), ".local", "bin", "claude.exe" if os.name == "nt" else "claude")
+    return exe if os.path.isfile(exe) else None
+
+
 def detect(claude_dir=None):
-    """ok = 有订阅登录；logs_only = 只有本机日志；no_login = 有目录但没登录；missing = 没装。"""
+    """ok = 有订阅登录；logs_only = 只有本机日志；no_login = 装了 Claude Code（或有目录）但没登录；missing = 没装。
+    cli = 找到了 Claude Code 命令行（能一键登录）。"""
     d = claude_dir or default_dir()
     if os.path.exists(os.path.join(d, ".credentials.json")):
         return {"status": "ok", "path": d}
+    cli = find_cli() is not None
     if next(_log_files(d), None) is not None:
-        return {"status": "logs_only", "path": d}
-    if os.path.isdir(d):
-        return {"status": "no_login", "path": d}
-    return {"status": "missing", "path": d}
+        return {"status": "logs_only", "path": d, "cli": cli}
+    if cli or os.path.isdir(d):
+        return {"status": "no_login", "path": d, "cli": cli}
+    return {"status": "missing", "path": d, "cli": False}
+
+
+LOGIN_ERRORS = ("not_logged_in", "login_expired", "refresh_failed", "token_expired")
+
+
+def needs_login(st):
+    """Claude 卡片的状态（ClaudeCollector.build 的结果）是否该给「登录 Claude Code」入口。"""
+    return bool(st) and (not st.get("logged_in") or st.get("error") in LOGIN_ERRORS)
+
+
+class LoginFlow:
+    """一键登录：在新的控制台窗口里运行 `claude auth login --claudeai`（可能要在里面粘贴授权码），
+    再看 .credentials.json 出现或被改写，就算登录好了。命令写死，不接受网页传来的参数。
+    状态：idle / waiting / ok / failed / timeout / cli_missing；结束后的状态显示一分钟再回到 idle。"""
+    TIMEOUT = 300
+    SHOW = 60
+
+    def __init__(self, claude_dir, find=find_cli, popen=subprocess.Popen, interval=2.0, clock=time.time):
+        self.cred_path = os.path.join(claude_dir, ".credentials.json")
+        self.find, self.popen, self.interval, self.clock = find, popen, interval, clock
+        self.lock = threading.Lock()
+        self.state, self.since, self.proc, self._run = "idle", 0.0, None, 0
+
+    def _sig(self):
+        try:
+            st = os.stat(self.cred_path)
+            return st.st_mtime_ns, st.st_size
+        except OSError:
+            return None
+
+    def status(self):
+        with self.lock:
+            if self.state not in ("idle", "waiting") and self.clock() - self.since > self.SHOW:
+                self.state = "idle"
+            return {"state": self.state}
+
+    def _set(self, state):
+        self.state, self.since = state, self.clock()
+
+    def start(self, on_done=None):
+        with self.lock:
+            if self.state == "waiting":
+                return {"state": "waiting"}  # 同一时间只有一个登录流程
+            cli = self.find()
+            if not cli:
+                self._set("cli_missing")
+                return {"state": "cli_missing"}
+            before = self._sig()
+            try:
+                self.proc = self.popen([cli, "auth", "login", "--claudeai"], cwd=os.path.expanduser("~"),
+                                       creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0))
+            except OSError:
+                self._set("failed")
+                return {"state": "failed"}
+            self._set("waiting")
+            self._run += 1
+            run = self._run
+        threading.Thread(target=self._watch, args=(run, before, on_done), daemon=True).start()
+        return {"state": "waiting"}
+
+    def cancel(self):
+        with self.lock:
+            if self.state == "waiting":
+                self._run += 1  # 让等待线程不再改状态
+                self._kill()
+                self._set("idle")
+            return {"state": self.state}
+
+    def _kill(self):
+        p, self.proc = self.proc, None
+        try:
+            if p and p.poll() is None:
+                p.terminate()
+        except Exception:
+            pass
+
+    def _watch(self, run, before, on_done):
+        start = self.clock()
+        while True:
+            time.sleep(self.interval)
+            with self.lock:
+                if run != self._run:
+                    return
+                sig = self._sig()
+                done = sig is not None and sig != before
+                exited = self.proc is None or self.proc.poll() is not None
+                if not done and exited:  # 控制台关了：再看一眼文件（命令行可能刚写完就退出）
+                    sig = self._sig()
+                    done = sig is not None and sig != before
+                if done:
+                    self.proc = None  # 登录好了，控制台留给命令行自己收尾
+                    self._set("ok")
+                elif exited:
+                    self.proc = None
+                    self._set("failed")
+                elif self.clock() - start > self.TIMEOUT:
+                    self._kill()
+                    self._set("timeout")
+                else:
+                    continue
+                ok = self.state == "ok"
+            if ok and on_done:
+                on_done()
+            return
 
 
 class TokenExpired(Exception):
@@ -203,6 +322,13 @@ class ClaudeCollector:
                 out["weekly"] = (float(pct), parse_iso(lim.get("resets_at")), 10080)
         return out
 
+    def relogged(self):
+        """一键登录刚写好凭证：清掉旧错误，马上查额度（不等下一轮）。"""
+        self.error = None
+        self._dead_mtime = None
+        self.backoff = self.poll
+        self.next_poll = 0
+
     def poll_usage(self):
         if now() < self.next_poll:
             return
@@ -338,7 +464,8 @@ class ClaudeCollector:
               "error": None if logs_only else self.error, "today": td, "total": tt,
               "updated": None if logs_only else self.usage_ts,
               "five_hour": None, "weekly": None, "week": self.history.last_days("claude"),
-              "log_files": getattr(self, "log_files", None)}
+              "log_files": getattr(self, "log_files", None),
+              "plan": getattr(self, "plan", None) if logged_in and not logs_only else None}
         q = self.history.day("claude_quota")
         st["quota_today"] = ({"weekly": q.get("week10", 0) / 10, "five_hour": q.get("five10", 0) / 10}
                              if q and not logs_only else None)

@@ -3,6 +3,25 @@
 每个版本的说明会自动出现在 GitHub Release 页面上。
 Each section below becomes the notes of the matching GitHub release.
 
+## v1.2.6 — 2026-12-03
+
+**新增**
+
+- **一键登录 Claude Code**：Claude 没有登录、或 Claude Code 登录过期 / 令牌刷新失败时，Claude 一栏下面多一行「登录」。点它会打开一个命令行窗口运行 `claude auth login --claudeai`，在浏览器里授权后，小工具看到凭证文件写好就马上查额度，不用等下一轮，并弹通知「Claude Code 已登录」。等待中可以取消，5 分钟没完成会自动结束。设置里 Claude 那一行、首次打开的空状态、托盘右键菜单里也有同样的入口。没装 Claude Code 命令行时改为打开安装说明。
+- Claude 卡片标题悬停显示套餐（如「套餐：Pro」）。
+
+**改动**
+
+- 检测更准确：找到了 Claude Code 命令行但没登录时显示「已安装 Claude Code 但未登录」；只有 Claude 桌面版日志、没装命令行时说明需要安装 Claude Code 并登录，并给安装说明链接。文案里写明 Claude 桌面版的登录不算。
+- Claude 的错误提示去掉了「在终端运行 claude 后输入 /login」这类说明，改由下面的「登录」一行处理。
+
+**English**
+
+- **One-click Claude Code login**: when Claude Code isn't logged in, or its login expired / the token refresh failed, the Claude row gets a "Log in" line. It opens a console running `claude auth login --claudeai`; once you approve in the browser and the credentials file is written, the widget fetches the limits right away and shows a "Claude Code is logged in" notification. You can cancel while waiting, and it gives up after 5 minutes. The same entry is in Settings (Claude row), the first-run empty state and the tray menu. If the Claude Code CLI isn't installed, it opens the install guide instead.
+- Hovering the Claude card title shows the plan (e.g. "Plan: Pro").
+- Detection is more precise: with the CLI found but not logged in it says "Claude Code installed but not logged in"; with only Claude desktop logs and no CLI it says the CLI must be installed and logged in, with an install link. The texts note that the Claude desktop app login doesn't count.
+- Claude error messages no longer tell you to run claude in a terminal and type /login; the "Log in" line handles that.
+
 ## v1.2.5 — 2026-12-03
 
 **新增**
