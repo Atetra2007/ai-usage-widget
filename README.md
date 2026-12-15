@@ -61,7 +61,7 @@
 | Claude 今日 token | 读取 Claude Code 的本机会话日志；API key / 中转站用户没有订阅登录时也能显示今日、累计 token 和七天柱状图，此时不显示订阅额度。网页版等不在本机留日志的聊天不计入 token；订阅额度百分比是所有入口共用的。 |
 | Codex | 用 Codex（CLI 或 App）生成本机会话日志即可统计 token，API key / 中转站用户也可用；没有订阅额度时显示「暂无数据」。订阅用户默认还会用登录信息查询实时额度（设置里「Codex 实时额度」可以关掉），只有每周额度的套餐显示为「每周额度」。 |
 | 本地模型 | 用 [LM Studio Bionic](https://lmstudio.ai) 或 LM Studio 跑 GGUF 模型。其他 llama.cpp 服务器可在 `settings.json` 的 `local_log_dirs` 里加日志目录。 |
-| Basalt | 装好并在跑的 Basalt 推理服务（默认 `127.0.0.1:8080`，安装在 `D:\AI\Basalt`；不一样的话改 `settings.json` 里的 `basalt_url` 和 `basalt_dir`）。检测到它就用它的 `/health`、`/slots` 读实时状态，从它的服务日志统计 token；「加载」/「卸载」运行它自带的 `scripts\start.ps1` / `stop.ps1`。 |
+| Basalt | 装好并在跑的 Basalt 推理服务（默认 `127.0.0.1:8080`，安装在 `D:\AI\Basalt`；不一样的话改 `settings.json` 里的 `basalt_url` 和 `basalt_dir`）。检测到它就用它的 `/health`、`/slots` 读实时状态，从它的服务日志统计 token；`dual.ps1` 配了几个模型时全部列出来，点「加载」就切换过去（`/v1/load`）；「卸载」只卸模型（`/v1/unload`），服务继续开着；服务没开时「加载」会先运行它自带的 `scripts\dual.ps1 start`（旧安装是 `start.ps1`）。 |
 | 切换本地模型 | LM Studio（Bionic 用的也是它的引擎）。小组件通过 LM Studio 本机的接口（`127.0.0.1:1234`）和它自带的 `lms` 命令列出、加载、卸载模型，服务没开时会自动启动。加载时用 LM Studio 里给每个模型保存的设置。 |
 | 显存 | NVIDIA 显卡（通过 `nvidia-smi`）。 |
 
@@ -117,7 +117,7 @@
 - Claude 和 Codex 的额度接口都是官方客户端内部使用的**非公开接口**，随时可能变化或失效。
 - 访问令牌过期时，小组件默认按 Claude Code 的方式刷新并写回 `~/.claude/.credentials.json`（写前会备份为 `.credentials.json.bak`）。极少数情况下和 Claude Code 同时刷新可能需要重新登录一次；不想要可以在设置里关掉，关掉后令牌过期时会提示你运行一次 `claude`。
 - 本地模型的逐字实时速度需要读取 llama.cpp 的 `/slots` 接口；Bionic 的内置服务器需要密钥，读不到时生成中显示的是最近几次的平均速度（标注「估算」），每条回复结束后用真实速度更新。
-- 本地模型的列表、加载和卸载只和本机的 LM Studio 或 Basalt 打交道（`127.0.0.1` 上的接口、`lms` 命令、Basalt 自带的启动 / 停止脚本），不联网。
+- 本地模型的列表、加载和卸载只和本机的 LM Studio 或 Basalt 打交道（`127.0.0.1` 上的接口、`lms` 命令、Basalt 自带的启动脚本），不联网。
 - 本项目与 Anthropic、OpenAI、LM Studio 无关。
 
 ## 数据位置
@@ -149,7 +149,7 @@ app/
   tray.py          托盘图标、右键菜单、系统通知
   settings.py      设置、自动识别、开机自启
   paths.py         资源与数据目录
-  providers/       每个数据来源一个模块（claude / codex / local / gpu），codex_switch.py 是手动切号，lmctl.py 是本地模型加载 / 切换，basalt.py 是 Basalt 的采集和加载 / 卸载
+  providers/       每个数据来源一个模块（claude / codex / local / gpu），codex_switch.py 是手动切号，lmctl.py 是本地模型加载 / 切换，basalt.py 是 Basalt 的采集和加载 / 切换 / 卸载
   ui/index.html    界面（含中英文案）
 tests/             切号、任务栏、本地模型切换和 Basalt 的测试
 ```

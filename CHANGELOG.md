@@ -9,11 +9,19 @@ Each section below becomes the notes of the matching GitHub release.
 
 - **一键登录 Claude Code**：Claude 没有登录、或 Claude Code 登录过期 / 令牌刷新失败时，Claude 一栏下面多一行「登录」。点它会打开一个命令行窗口运行 `claude auth login --claudeai`，在浏览器里授权后，小工具看到凭证文件写好就马上查额度，不用等下一轮，并弹通知「Claude Code 已登录」。等待中可以取消，5 分钟没完成会自动结束。设置里 Claude 那一行、首次打开的空状态、托盘右键菜单里也有同样的入口。没装 Claude Code 命令行时改为打开安装说明。
 - Claude 卡片标题悬停显示套餐（如「套餐：Pro」）。
+- **Basalt 多个模型**：用 Basalt 的 `dual.ps1` 配了几个模型时，卡片和右键菜单的模型列表会列出全部模型（读 `/v1/models`），每个显示大小和是否已加载，点「加载」就换过去（Basalt 自己先卸掉另一个），切换中显示进度百分比。服务没开时先运行 `dual.ps1 start` 再加载选中的模型；没有 `dual.ps1` 的旧安装照旧用 `start.ps1`。
 
 **改动**
 
 - 检测更准确：找到了 Claude Code 命令行但没登录时显示「已安装 Claude Code 但未登录」；只有 Claude 桌面版日志、没装命令行时说明需要安装 Claude Code 并登录，并给安装说明链接。文案里写明 Claude 桌面版的登录不算。
 - Claude 的错误提示去掉了「在终端运行 claude 后输入 /login」这类说明，改由下面的「登录」一行处理。
+- Basalt 的「卸载」改为只卸模型（`/v1/unload`），服务继续开着，下次请求时 Basalt 会自动加载；以前是停掉整个服务。
+
+**修复**
+
+- Basalt 改用 `dual.ps1` 启动后，今日 token 和「最近一次」不再更新：现在能找到 `logs\dual-<端口>-*.out.log` 和 `dual-<端口>.json` 里记的当前日志，并按新版日志的格式统计（真实的输出 token 和速度在 `done` 行里），之前漏掉的会补上。别的端口上的测试实例不算。
+- Basalt 模型列表里的大小不再错拿另一个模型文件的大小。
+- Basalt 的今日 token 不再把小组件关着时写完的旧日志算进今天：之前只读了一半的日志，剩下的部分按它最后写入的那天记。
 
 **English**
 
@@ -21,6 +29,11 @@ Each section below becomes the notes of the matching GitHub release.
 - Hovering the Claude card title shows the plan (e.g. "Plan: Pro").
 - Detection is more precise: with the CLI found but not logged in it says "Claude Code installed but not logged in"; with only Claude desktop logs and no CLI it says the CLI must be installed and logged in, with an install link. The texts note that the Claude desktop app login doesn't count.
 - Claude error messages no longer tell you to run claude in a terminal and type /login; the "Log in" line handles that.
+- **Several Basalt models**: when Basalt's `dual.ps1` runs more than one model, the model list in the card and the right-click menu shows them all (from `/v1/models`) with each one's size and load state; click "Load" to switch (Basalt unloads the other first), with a progress percentage while it switches. If the server is off, the widget runs `dual.ps1 start` first and then loads the chosen model; older installs without `dual.ps1` still use `start.ps1`.
+- Basalt's "Unload" now only unloads the model (`/v1/unload`) and leaves the server running, so the next request loads it again; it used to stop the whole server.
+- Fixed: after Basalt moved to `dual.ps1`, today's tokens and the last reply stopped updating. The widget now finds `logs\dual-<port>-*.out.log` and the current log named in `dual-<port>.json`, and reads the new log format (the real output tokens and speed are on the `done` line); requests missed so far are counted. Test instances on other ports aren't counted.
+- Fixed: the Basalt model list no longer shows another model file's size.
+- Fixed: Basalt's tokens for today no longer include an old log that finished while the widget was closed; the unread rest of a half-read log counts toward the day it was last written.
 
 ## v1.2.5 — 2026-12-03
 

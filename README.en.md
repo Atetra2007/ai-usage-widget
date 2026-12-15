@@ -61,7 +61,7 @@ Requirements: Windows 11 (Windows 10 works but transparency may look different) 
 | Claude tokens today | Reads local Claude Code session logs. API key / proxy users without a subscription login can see tokens today, the total and a seven-day chart, with no subscription limits shown. Chats that leave no local logs, such as claude.ai, are not counted in tokens; subscription limit percentages are shared across clients. |
 | Codex | Local session logs from Codex (CLI or app) are enough to count tokens, including for API key / proxy users; limits show "no data" when unavailable. For subscription users, the widget also queries live usage with their login by default (turn off "Live Codex usage" in settings). Weekly-only plans are shown as a weekly limit. |
 | Local model | Run a GGUF model with [LM Studio Bionic](https://lmstudio.ai) or LM Studio. Other llama.cpp servers: add their log folder to `local_log_dirs` in `settings.json`. |
-| Basalt | An installed, running Basalt inference server (default `127.0.0.1:8080`, installed in `D:\AI\Basalt`; otherwise set `basalt_url` and `basalt_dir` in `settings.json`). When it's detected, live state comes from its `/health` and `/slots`, tokens are counted from its service log, and "Load" / "Unload" run its bundled `scripts\start.ps1` / `stop.ps1`. |
+| Basalt | An installed, running Basalt inference server (default `127.0.0.1:8080`, installed in `D:\AI\Basalt`; otherwise set `basalt_url` and `basalt_dir` in `settings.json`). When it's detected, live state comes from its `/health` and `/slots`, tokens are counted from its service log, and every model configured with `dual.ps1` is listed; "Load" switches to it (`/v1/load`) and "Unload" only unloads the model (`/v1/unload`), leaving the server running. If the server is off, "Load" first runs its bundled `scripts\dual.ps1 start` (`start.ps1` on older installs). |
 | Switching local models | LM Studio (Bionic runs on its engine too). The widget lists, loads and unloads models through LM Studio's local endpoint (`127.0.0.1:1234`) and its bundled `lms` command, and starts the server if it's off. Models load with the settings saved for them in LM Studio. |
 | VRAM | NVIDIA GPU (via `nvidia-smi`). |
 
@@ -107,7 +107,7 @@ The percentages show how much is **left**, turning yellow below 30% and red belo
 - Claude and Codex usage come from **undocumented endpoints** used by their official clients; they may change or stop working.
 - When the access token expires, the widget refreshes it the way Claude Code does and writes it back to `~/.claude/.credentials.json` (backed up to `.credentials.json.bak` first). Rarely, refreshing at the same moment as Claude Code may require logging in again. You can turn this off in settings; you'll then be asked to run `claude` once when the token expires.
 - Exact live token speed needs llama.cpp's `/slots` endpoint. Bionic's built-in server requires a key, so while generating the widget shows the average of recent replies (marked "est.") and updates with the real speed when each reply finishes.
-- Listing, loading and unloading local models only talks to LM Studio or Basalt on your PC (endpoints on `127.0.0.1`, the `lms` command, Basalt's bundled start / stop scripts), never the internet.
+- Listing, loading and unloading local models only talks to LM Studio or Basalt on your PC (endpoints on `127.0.0.1`, the `lms` command, Basalt's bundled start script), never the internet.
 - Not affiliated with Anthropic, OpenAI or LM Studio.
 
 ## Where data lives
