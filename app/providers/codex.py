@@ -4,7 +4,9 @@
 所以按账号分开记录：
   1. 读 auth.json 知道当前登录的是哪个号（只读，从令牌里解出邮箱和账号 ID）；
   2. 用额度窗口的重置时间当指纹：一个号同一时间只有一个 5 小时窗口和一个周窗口，
-     指纹对得上的快照归到那个号；跟某个号已知窗口冲突的快照，肯定不是那个号的；
+     指纹对得上的快照归到那个号；跟某个号已知窗口冲突的快照，一般不是那个号的。
+     例外是手动重置额度（旧窗口提前结束、新窗口重新计时，新旧时间重叠）：登录的号对不上时先请接口确认，
+     重置前的旧快照直接不用；
   3. 用 auth.json 和切换工具保存的其他账号的 access token 查官方额度接口（Codex /status 用的同一个），
      拿到每个号准确的实时额度。只读：不刷新、不改写任何令牌，令牌也不写进小组件的数据文件。
 """
@@ -29,6 +31,7 @@ PROFILE_CLAIM = "https://api.openai.com/profile"
 SAME = 150             # 秒：同一个窗口在不同请求里报的重置时间会差一两秒
 MAX_SHOWN = 4          # 界面上最多显示几个账号
 DISCOVER_EVERY = 600   # 多久重新找一次切换工具保存的账号
+URGENT_EVERY = 60      # 秒：日志跟登录的号对不上时，同一个号最快多久请接口确认一次
 
 # 切换工具常把其他账号的登录信息放在这些地方（只读；找不到也没关系，只是其他号没法实时查询）
 TOOL_HOME_DIRS = (".codex-switch", ".codex_switch", ".codex-switcher", ".codex-accounts", ".codex_accounts",
@@ -362,6 +365,21 @@ class Accounts:
                 return True
         return False
 
+    def superseded(self, key, w, ts):
+        """快照跟这个号冲突的窗口，重置时间都比它已知的窗口早、而且是在已知窗口开始计时之前记下的：
+        这是手动重置额度之前的旧窗口，已经过时，不该再算到任何号上。"""
+        a = self.accs.get(key)
+        hit = False
+        for x in w.values() if a else ():
+            if not _live(x):
+                continue
+            for f in a["fps"]:
+                if _overlap((x["mins"], x["resets_at"]), f):
+                    if not (x["resets_at"] < f[1] and ts < f[1] - f[0] * 60 + SAME):
+                        return False
+                    hit = True
+        return hit
+
     def new_anon(self, w):
         fp = _fp(w)
         key = "anon:%d" % int(fp[1])
@@ -471,6 +489,8 @@ class CodexCollector:
         self.tok = {}
         self.err = {}
         self.backoff = {}
+        self.api_at = {}         # 接口最后一次查到某个号是什么时候（发请求的时间）
+        self.urgent = {}         # 上次因为日志对不上而提前请接口查某个号的时间
         self.latest = None       # 读不到登录信息时（例如令牌存在系统钥匙串里）退回到“最新一条快照”
         self.files = 0
         self.assign_stats = {}
@@ -603,17 +623,38 @@ class CodexCollector:
         else:
             ok = [x for x, a in st.accs.items() if not a.get("anon") and not st.conflicts(x, w)]
             fp = _fp(w)
+            # 登录的号对不上，可能是它手动重置过额度：快照早于它的新窗口 = 重置前的旧数据，不用了；
+            # 接口还没在这条快照之后查过它 = 先请接口确认，别急着记到别的号上或记成“其他账号”
+            held = c1 is not None and c1 not in ok and (st.superseded(c1, w, ts) or self._unverified(c1, ts))
             if c1 == c2 and c1 is not None and c1 in ok:
                 k = c1
-            elif c1 != c2 and None not in (c1, c2) and (c1 in ok) != (c2 in ok):
+            elif c1 != c2 and None not in (c1, c2) and (c1 in ok) != (c2 in ok) and not held:
                 k = c1 if c1 in ok else c2  # 切号前后各一个号，另一个跟这条快照冲突
-            elif not ok and fp and fp[1] > t:
+            elif not ok and fp and fp[1] > t and not held:
                 k = st.new_anon(w)  # 跟所有已知的号都冲突，窗口还没过期：先记成“其他账号”
             else:
+                if c1 is not None and c1 in ok:
+                    self._unverified(c1, ts)  # 切号前后两个号都说得通：请接口查一下登录的号，下次就分得清
                 stats["skip"] += 1
                 return
             stats["anon" if k.startswith("anon:") else "login"] += 1
         st.update(k, ts, w, "log", plan)
+
+    def _unverified(self, key, ts):
+        """接口还没在这条快照之后查过这个号：请后台尽快查一次（同一个号最多 URGENT_EVERY 秒一次），返回 True。
+        接口查不了（关了实时额度、不是能查的号、令牌过期、上次查询出错）返回 False，照原来的办法处理。"""
+        if key is None or not (self.opts() or {}).get("live", True) or self.err.get(key):
+            return False
+        if self.api_at.get(key, 0) >= ts:
+            return False  # 接口在这条快照之后查过：对不上就是真的对不上
+        ident = self._targets().get(key)
+        if not ident or (ident.get("exp") and ident["exp"] < now() + 30):
+            return False
+        t = now()
+        if t - self.urgent.get(key, 0) >= URGENT_EVERY:
+            self.urgent[key] = t
+            self.next_poll[key] = 0
+        return True
 
     # ---- 切换工具里保存的其他账号
     def _discover(self, force=False):
@@ -683,6 +724,7 @@ class CodexCollector:
                 self.next_poll[key] = now() + 600
                 continue
             try:
+                asked = now()
                 w, plan = parse_api(fetch_usage(ident))
                 with self.lock:
                     if key != cur and key not in self.found:
@@ -692,6 +734,7 @@ class CodexCollector:
                         self.store.accs[key]["plan"] = plan
                     if w:
                         self.store.update(key, now(), w, "api")
+                self.api_at[key] = asked
                 self.err[key] = None
                 self.backoff[key] = every
                 self.next_poll[key] = now() + every
