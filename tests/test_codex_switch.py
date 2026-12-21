@@ -774,5 +774,48 @@ class RefreshOAuth(unittest.TestCase):
                 self.run_with(self.http_error(code, b'{"error": "rate"}'))
 
 
+class LaunchCodex(unittest.TestCase):
+    """切号后重启 Codex：本机启用 AIProxyGuard 时走专用代理快捷方式，否则走商店原入口。"""
+
+    def run_launch(self, localappdata):
+        calls = []
+        orig_env = os.environ.get("LOCALAPPDATA")
+        orig_popen = sw.subprocess.Popen
+        orig_win = sw.IS_WIN
+        os.environ["LOCALAPPDATA"] = localappdata
+        sw.IS_WIN = True
+        sw.subprocess.Popen = lambda cmd, **kw: calls.append((cmd, kw))
+        try:
+            sw.launch_codex()
+        finally:
+            sw.subprocess.Popen = orig_popen
+            sw.IS_WIN = orig_win
+            if orig_env is None:
+                os.environ.pop("LOCALAPPDATA", None)
+            else:
+                os.environ["LOCALAPPDATA"] = orig_env
+        return calls
+
+    def test_prefers_aiproxyguard_when_installed(self):
+        with tempfile.TemporaryDirectory() as d:
+            guard = os.path.join(d, "AIProxyGuard")
+            os.makedirs(guard)
+            open(os.path.join(guard, "installed"), "w").close()
+            lnk = os.path.join(guard, "openai.lnk")
+            open(lnk, "w").close()
+            calls = self.run_launch(d)
+            self.assertEqual(len(calls), 1)
+            self.assertEqual(calls[0][0], ["explorer.exe", lnk])
+
+    def test_falls_back_to_store_aumid_when_not_installed(self):
+        with tempfile.TemporaryDirectory() as d:
+            guard = os.path.join(d, "AIProxyGuard")
+            os.makedirs(guard)
+            open(os.path.join(guard, "openai.lnk"), "w").close()  # 没有 installed 标记
+            calls = self.run_launch(d)
+            self.assertEqual(len(calls), 1)
+            self.assertEqual(calls[0][0], ["explorer.exe", "shell:AppsFolder\\" + sw.CODEX_AUMID])
+
+
 if __name__ == "__main__":
     unittest.main()

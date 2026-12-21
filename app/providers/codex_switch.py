@@ -221,10 +221,23 @@ def _wait_gone(pids, secs):
     return not _alive(pids)
 
 
+def _aiproxyguard_openai_lnk():
+    """本机装了 AIProxyGuard 且未还原时返回专用启动快捷方式路径，否则 None。"""
+    base = os.environ.get("LOCALAPPDATA") or ""
+    if not base:
+        return None
+    guard = os.path.join(base, "AIProxyGuard")
+    lnk = os.path.join(guard, "openai.lnk")
+    if os.path.isfile(os.path.join(guard, "installed")) and os.path.isfile(lnk):
+        return lnk
+    return None
+
+
 def launch_codex():
-    """explorer 的退出码不代表成败，所以不检查。"""
+    """explorer 的退出码不代表成败，所以不检查。装了 AIProxyGuard 时优先走专用代理入口。"""
     if IS_WIN:
-        subprocess.Popen(["explorer.exe", "shell:AppsFolder\\" + CODEX_AUMID], creationflags=NO_WINDOW)
+        target = _aiproxyguard_openai_lnk() or ("shell:AppsFolder\\" + CODEX_AUMID)
+        subprocess.Popen(["explorer.exe", target], creationflags=NO_WINDOW)
 
 
 # ---------------------------------------------------------------- 文件
