@@ -160,7 +160,10 @@ class Engine:
                 "extra": self.st.get("codex_auth_files") or [],
                 "poll": self.st.get("codex_poll_seconds", 180),
                 "labels": self.st.get("codex_labels") or {},
-                "vault": self.switch.identities if self.st.get("codex_switch") else None}
+                "vault": self.switch.identities if self.st.get("codex_switch") else None,
+                "dollar": bool(self.st.get("codex_dollar", True)),
+                "prices": self.st.get("codex_prices") or {},
+                "fast_mult": self.st.get("codex_fast_multiplier", 2)}
 
     def _codex_api(self):
         if self.on("codex"):

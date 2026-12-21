@@ -133,6 +133,26 @@ class History:
                     json.dump(self.data, f, ensure_ascii=False, indent=1)
                 os.replace(tmp, self.path)
 
+    def fix_once(self, tag, source, minus):
+        """一次性修正以前多算的每日用量：从已存的值里减掉 minus，做过的记在 _fixes 里，以后不再减。
+        某天存的值还不到要减的量，说明当时没有多算进去，这天不动。"""
+        with self.lock:
+            done = self.data.setdefault("_fixes", [])
+            if tag in done:
+                return False
+            d = self.data.setdefault(source, {})
+            for day, vals in (minus or {}).items():
+                old = d.get(day)
+                if not old or int(old.get("total", 0)) < int(vals.get("total", 0)):
+                    continue
+                d[day] = {k: max(0, int(v) - int(vals.get(k, 0))) for k, v in old.items()}
+            done.append(tag)
+            tmp = self.path + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(self.data, f, ensure_ascii=False, indent=1)
+            os.replace(tmp, self.path)
+            return True
+
     def add(self, source, day, vals):
         """累加（用于额度增量这种只能按次累计的数据）。"""
         with self.lock:

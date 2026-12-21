@@ -102,6 +102,8 @@ body.open.up .pill{border-bottom:0;border-top:1px solid var(--line)}
 .si b{font-weight:400;color:var(--ink)}
 .si em{font-style:normal;color:var(--ink3)}
 .sb{display:grid;grid-template-columns:13px 56px minmax(0,1fr);column-gap:5px;align-items:center;margin-top:2px;white-space:nowrap}
+.sb em{font-style:normal;color:var(--ink3)}
+.sb>span:last-child{overflow:hidden;text-overflow:ellipsis}
 .st{display:block;height:2px;background:var(--track);border-radius:1px;position:relative}
 .st i{position:absolute;left:0;top:0;bottom:0;border-radius:1px;background:var(--bar)}
 .st i.warn{background:var(--warn)}.st i.bad{background:var(--bad)}
@@ -358,6 +360,7 @@ body.m-tb #strip:hover,body.m-tb.open #strip{background:var(--hover)}
       <div class="opt"><span data-t="opt_style"></span><span class="seg" id="seg"><button data-s="smoke" data-t="st_smoke"></button><button data-s="frost" data-t="st_frost"></button><button data-s="clear" data-t="st_clear"></button><button data-s="acrylic" data-t="st_acrylic"></button></span></div>
       <div class="opt"><span data-t="opt_refresh"></span><span class="sw" id="oRefresh"></span></div>
       <div class="opt"><span data-t="opt_codex_live"></span><span class="sw" id="oCodex"></span></div>
+      <div class="opt"><span data-t="opt_codex_dollar"></span><span class="sw" id="oDollar"></span></div>
       <div class="opt"><span data-t="opt_codex_switch"></span><span class="sw" id="oSwitch"></span></div>
       <div class="opt fold hide" id="swSetHead"><span data-t="sw_saved"></span><span class="fv" id="swSetN"></span></div>
       <div class="sls hide" id="swSetList"></div>
@@ -397,7 +400,7 @@ zh:{setup_hint:'点这里设置',empty:'还没有选择要显示的内容。',op
  acc_other:'其他账号',acc_live:'实时',acc_log:'最后使用 {0}',acc_expired:'登录已过期，显示的是最后一次的额度',
  ex_token_expired:'Codex 登录已过期 · 打开 Codex 用一次',ex_network:'网络错误，稍后重试',ex_http:'额度接口 HTTP {0}',
  a_switch:'{0} 快用完了，{1} 还剩 {2}%，可以切过去',
- opt_codex_switch:'Codex 手动切号',sw_used:'剩余',sw_week:'周',sw_wk:'周',sw_cur:'当前',sw_go:'切换',sw_save:'保存',sw_add:'添加身份',sw_add_hint:'登录另一个账号或空间',sw_busy:'处理中…',sw_ok:'确认',sw_no:'取消',sw_saved:'已保存的账号',sw_del:'删除',sw_del_ask:'删除 {0}？',sw_del_tip:'删掉保存的登录信息和额度记录，不影响 Codex 里正在用的号',sw_del_cur:'正在用的号不能删，先切到别的号',sw_e_delete_current:'正在用的号不能删，先切到别的号',
+ opt_codex_switch:'Codex 手动切号',opt_codex_dollar:'Codex 满额估算（token / 美元）',est_full:'{0} 满额 {1}',est_src_window:'本窗口，${0}～${1}',est_src_history:'近 {0} 个窗口中位数',est_src_plan:'同套餐 {0} 个窗口中位数',est_note:'按官方 API 价折算，仅供参考；只算本机日志',sw_used:'剩余',sw_week:'周',sw_wk:'周',sw_cur:'当前',sw_go:'切换',sw_save:'保存',sw_add:'添加身份',sw_add_hint:'登录另一个账号或空间',sw_busy:'处理中…',sw_ok:'确认',sw_no:'取消',sw_saved:'已保存的账号',sw_del:'删除',sw_del_ask:'删除 {0}？',sw_del_tip:'删掉保存的登录信息和额度记录，不影响 Codex 里正在用的号',sw_del_cur:'正在用的号不能删，先切到别的号',sw_e_delete_current:'正在用的号不能删，先切到别的号',
  sw_unsaved:'当前登录还没保存',sw_nologin:'请在 Codex 里登录，选好空间后回到这里保存',sw_auth:'当前不是 ChatGPT 登录，无法切换',sw_confirm:'要关闭 Codex，进行中的任务会中断',
  sw_e_cockpit:'请先退出 Cockpit Tools，它会和切号抢同一份令牌',sw_e_foreign:'还有 Codex 命令行在运行，请先结束它',sw_e_unsaved:'当前登录还没保存，请先保存',sw_e_auth_unknown:'当前不是 ChatGPT 登录，未改动',sw_e_close_failed:'Codex 没能关闭，未切换',sw_e_slot_unreadable:'这个身份读不出来，请重新登录一次',sw_e_no_login:'当前没有登录',sw_e_running:'Codex 正在运行',sw_e_failed:'操作失败，详见 error.log',sw_e_not_ready:'刚启动，稍等几秒再试',
  sw_refresh:'刷新全部令牌',sw_refresh_hint:'令牌快过期时会自动换新，正在用的号由 Codex 自己刷新',sw_refresh_ok:'已换新 {0} 个',sw_refresh_none:'没有需要换新的',sw_refresh_fail:'{0} 个没成功，稍后自动重试',sw_refresh_relogin:'{0} 个需要切过去重新登录',acc_relogin:'保存的登录已失效，切过去后需要重新登录',
@@ -431,7 +434,7 @@ en:{setup_hint:'Click to set up',empty:'Nothing selected to show yet.',open_sett
  acc_other:'Other account',acc_live:'live',acc_log:'last used {0}',acc_expired:'login expired, showing the last known usage',
  ex_token_expired:'Codex login expired · open Codex once',ex_network:'network error, retrying',ex_http:'usage API HTTP {0}',
  a_switch:'{0} is almost out — {1} has {2}% left, switch to it',
- opt_codex_switch:'Manual Codex account switching',sw_used:'left',sw_week:'week',sw_wk:'wk',sw_cur:'current',sw_go:'Switch',sw_save:'Save',sw_add:'Add identity',sw_add_hint:'Sign in to another account or workspace',sw_busy:'working…',sw_ok:'Confirm',sw_no:'Cancel',sw_saved:'Saved accounts',sw_del:'Delete',sw_del_ask:'Delete {0}?',sw_del_tip:'Removes the saved login and its usage record; the account signed in to Codex is not affected',sw_del_cur:'The account in use can’t be deleted. Switch to another one first',sw_e_delete_current:'The account in use can’t be deleted. Switch to another one first',
+ opt_codex_switch:'Manual Codex account switching',opt_codex_dollar:'Codex full-quota estimate (tokens / USD)',est_full:'{0} full quota {1}',est_src_window:'this window, ${0}–${1}',est_src_history:'median of last {0} windows',est_src_plan:'median of {0} windows on this plan',est_note:'At official API prices, for reference only; local logs only',sw_used:'left',sw_week:'week',sw_wk:'wk',sw_cur:'current',sw_go:'Switch',sw_save:'Save',sw_add:'Add identity',sw_add_hint:'Sign in to another account or workspace',sw_busy:'working…',sw_ok:'Confirm',sw_no:'Cancel',sw_saved:'Saved accounts',sw_del:'Delete',sw_del_ask:'Delete {0}?',sw_del_tip:'Removes the saved login and its usage record; the account signed in to Codex is not affected',sw_del_cur:'The account in use can’t be deleted. Switch to another one first',sw_e_delete_current:'The account in use can’t be deleted. Switch to another one first',
  sw_unsaved:'Current login is not saved yet',sw_nologin:'Sign in to Codex, pick a workspace, then come back to save',sw_auth:'Not a ChatGPT login, cannot switch',sw_confirm:'This closes Codex and interrupts running tasks',
  sw_e_cockpit:'Quit Cockpit Tools first: it competes for the same tokens',sw_e_foreign:'A Codex CLI is still running, end it first',sw_e_unsaved:'Save the current login first',sw_e_auth_unknown:'Not a ChatGPT login, nothing changed',sw_e_close_failed:'Could not close Codex, nothing switched',sw_e_slot_unreadable:'This identity cannot be read, sign in again',sw_e_no_login:'Not signed in',sw_e_running:'Codex is running',sw_e_failed:'Failed, see error.log',sw_e_not_ready:'Just started, try again in a few seconds',
  sw_refresh:'Refresh all tokens',sw_refresh_hint:'Tokens are renewed automatically before they expire; Codex refreshes the account in use itself',sw_refresh_ok:'{0} renewed',sw_refresh_none:'Nothing to renew',sw_refresh_fail:'{0} failed, will retry automatically',sw_refresh_relogin:'{0} need to sign in again after switching',acc_relogin:'Saved login no longer works, sign in again after switching',
@@ -457,6 +460,16 @@ function setLang(l){LANG=l==='auto'?((navigator.language||'').toLowerCase().star
   document.querySelectorAll('[data-t]').forEach(e=>e.textContent=t(e.dataset.t));$('plT').dataset.tip=t('tip_today');setMode(mode,false);updPin();updSetBtn();
   if(SETDATA)renderSet();if(S)render(S)}
 const fmt=n=>{n=+n||0;if(n>=1e9)return(n/1e9).toFixed(2)+'B';if(n>=1e6)return(n/1e6).toFixed(n>=1e8?0:n>=1e7?1:2)+'M';if(n>=1e3)return(n/1e3).toFixed(n>=1e5?0:1)+'K';return String(Math.round(n))};
+const fUsd=v=>{v=+v||0;return v>=10?String(Math.round(v)):v.toFixed(1).replace(/\.0$/,'')};
+const fTok=n=>{n=+n||0;if(n>=1e9)return(n/1e9).toFixed(n>=1e10?0:1)+'B';if(n>=1e7)return Math.round(n/1e6)+'M';if(n>=1e6)return(n/1e6).toFixed(1)+'M';return Math.round(n/1e3)+'K'};
+const estShort=e=>e?'≈'+fTok(e.tokens)+'/$'+fUsd(e.usd):'';
+const estFull=e=>e?'≈'+fTok(e.tokens)+' / ≈$'+fUsd(e.usd):'';
+function estLine(lab,e){if(!e)return'';let why='';
+  if(e.src==='window'&&e.lo!=null&&e.hi!=null)why=t('est_src_window',fUsd(e.lo),fUsd(e.hi));
+  else if(e.src==='history')why=t('est_src_history',e.n);
+  else if(e.src==='plan')why=t('est_src_plan',e.n);
+  return t('est_full',lab,estFull(e))+(why?(LANG==='zh'?'（'+why+'）':' ('+why+')'):'')}
+function estTip(e5,ew){const L=[];if(e5)L.push(estLine('5h',e5));if(ew)L.push(estLine(t('sw_week'),ew));if(!L.length)return'';L.push(t('est_note'));return L.join('\n')}
 const p2=n=>String(n).padStart(2,'0');
 // 窗口过了重置时间、新数据还没拉到时，按已重置显示（用量归零），免得拼出“窗口已重置 后重置”
 const passed=x=>!!x&&(x.reset_passed||(!!x.resets_at&&x.resets_at<=Date.now()/1000));
@@ -539,7 +552,8 @@ function accounts(st){
     const used=Math.max(...[e.five_hour,e.weekly].filter(Boolean).map(x=>x.used),0);
     if((e.five_hour||e.weekly)&&used<st.warn&&(!best||100-used>best.left))best={label:name,left:Math.round(100-used)};
     if(sl)return '';  // 保存过的身份显示在下面的切换列表里
-    const tip=[e.plan,e.src==='api'&&e.live&&!e.error?t('acc_live'):(e.updated?t('acc_log',ago(e.updated)):''),e.error==='token_expired'?t('acc_expired'):''].filter(Boolean).join(' · ');
+    const eParts=[];if(w&&w.est)eParts.push((wkOnly?t('sw_wk'):'5h')+estShort(w.est));if(wk&&wk.est)eParts.push(t('sw_wk')+estShort(wk.est));
+    const tip=[e.plan,e.src==='api'&&e.live&&!e.error?t('acc_live'):(e.updated?t('acc_log',ago(e.updated)):''),e.error==='token_expired'?t('acc_expired'):''].filter(Boolean).join(' · ')+(eParts.length?'\n'+eParts.join(' · '):'');
     const meta=w?(wkOnly?t('week_only')+' · ':'')+resetTxt(w)+(wk?' · '+t('weekly',remPct(wk)):''):t('no_data');
     return '<div class="oa" data-tip="'+esc(tip)+'"><span class="dot '+(w?(level(w,st)||'ok'):'')+'"></span><span class="ol">'+esc(name)+'</span><b>'+(w?remPct(w)+'%':'—')+'</b><span class="om">'+meta+'</span></div>'}).join(''):'';
   box.classList.toggle('hide',!rows);if(box.dataset.h!==rows){box.dataset.h=rows;box.innerHTML=rows}
@@ -577,11 +591,13 @@ function switchBox(st){
   const lv=x=>!x?'':x.used>=st.danger?'bad':x.used>=st.warn?'warn':'';
   const cell=x=>'<span class="sn '+lv(x)+'">'+(x?remPct(x)+'%':'—')+'</span>';
   const head=SW.slots.length?'<div class="sg hd"><span></span><span>'+t('sw_used')+'</span><span class="sn">5h</span><span class="sn">'+t('sw_week')+'</span><span></span></div>':'';
-  const bar=(n,x)=>x?'<div class="sb"><span>'+n+'</span><span class="st"><i class="'+lv(x)+'" style="width:'+x.used+'%"></i>'+(x.pace!=null?'<s style="left:calc('+x.pace+'% - .5px)"></s>':'')+'</span><span>'+(x.reset_passed?t('window_reset'):until(x.resets_at))+'</span></div>':'';
+  const bar=(n,x)=>{if(!x)return'';const lb=n==='5h'?'5h':t('sw_week'),tip=x.est?estLine(lb,x.est)+'\n'+t('est_note'):'';
+    return '<div class="sb"'+(tip?' data-tip="'+esc(tip)+'"':'')+'><span>'+n+'</span><span class="st"><i class="'+lv(x)+'" style="width:'+x.used+'%"></i>'+(x.pace!=null?'<s style="left:calc('+x.pace+'% - .5px)"></s>':'')+'</span><span>'+(x.reset_passed?t('window_reset'):until(x.resets_at))+(x.est?'<em> · '+estShort(x.est)+'</em>':'')+'</span></div>'};
   const rows=SW.slots.map(s=>{const e=acc.find(x=>x.id===s.id)||{},h=live(e.five_hour),wk=live(e.weekly),ws=[lv(h),lv(wk)],op=swOpen===s.id,who=[s.email,s.plan].filter(Boolean);
     const dot=ws.includes('bad')?'bad':ws.includes('warn')?'warn':(h||wk)?'ok':'';
+    const sgt=estTip(h&&h.est,wk&&wk.est);
     const det=op?'<div class="sd">'+(who.length?'<div class="si"><b>'+esc(who[0])+'</b>'+(who[1]?'<em> · '+esc(who[1])+'</em>':'')+'</div>':'')+bar('5h',h)+bar(t('sw_wk'),wk)+(s.relogin?'<div class="si">'+t('acc_relogin')+'</div>':e.error==='token_expired'?'<div class="si">'+t('acc_expired')+'</div>':'')+'</div>':'';
-    return '<div class="sg'+(op?' op':'')+'" data-id="'+esc(s.id)+'"><span class="dot '+dot+'"></span><span class="sl">'+esc(s.label)+'</span>'+cell(h)+cell(wk)+'<span class="sa">'+
+    return '<div class="sg'+(op?' op':'')+'" data-id="'+esc(s.id)+'"'+(sgt?' data-tip="'+esc(sgt)+'"':'')+'><span class="dot '+dot+'"></span><span class="sl">'+esc(s.label)+'</span>'+cell(h)+cell(wk)+'<span class="sa">'+
       (s.current?'<span>'+t('sw_cur')+'</span>':'<button data-a="go" data-id="'+esc(s.id)+'">'+t('sw_go')+'</button>')+'</span></div>'+det}).join('');
   const msg=swBusy?t('sw_busy'):swAsk?t('sw_confirm'):swErr?t('sw_e_'+swErr):SW.auth_unknown?t('sw_auth'):SW.no_login?t('sw_nologin'):SW.unsaved?t('sw_unsaved'):SW.cockpit?t('sw_e_cockpit'):'';
   const btns=swBusy?'':swAsk?'<button data-a="yes">'+t('sw_ok')+'</button><button data-a="no">'+t('sw_no')+'</button>':SW.unsaved?'<button data-a="save">'+t('sw_save')+'</button>':'';
@@ -633,6 +649,7 @@ function render(st){
     $('paV').textContent=q.txt;$('paD').className='dot '+(q.lv||(q.w?'ok':''));
     $('paE').textContent=single&&q.w?(q.wk?t('weekly',remPct(q.wk))+' · ':'')+(q.w.resets_at?until(q.w.resets_at):t('ag_unused')):''}
   if(en.claude)claudeLogin(st);
+  if(en.codex){const xd=st.codex||{};$('xM1').dataset.tip=estTip(xd.five_hour&&xd.five_hour.est,xd.weekly&&xd.weekly.est)}
   const alt=en.codex?accounts(st):null,ag=agAlt(Q,st);switchBox(st);
   for(const k of ['claude','codex']){const q=Q[k];if(!q||!q.w)continue;const w=q.w,nm=NAMES[k],other=k==='claude'?'codex':'claude',o=Q[other];
     if(w.used>=st.danger){if(k==='codex'&&alt)alerts.push(['bad',t('a_switch',nm+(st.codex.account?' '+st.codex.account:''),alt.label,alt.left)]);
@@ -869,7 +886,7 @@ function renderSet(){
     return '<div class="row'+(src[k]?' on':'')+(k==='gpu'?' sub':'')+'" data-k="'+k+'"><span class="ck"></span><span class="rt"><b>'+t(lab)+'</b>'+nb+'<p class="'+(ok?'okt':'')+'">'+detText(k,d)+link+'</p></span></div>'}).join('');
   $('srcRows').querySelectorAll('.row').forEach(r=>r.onclick=e=>{if(e.target.dataset.act==='claude_login'){claudeLoginGo();return}if(e.target.dataset.url){api('open_url',e.target.dataset.url);return}
     saveSet({sources:{[r.dataset.k]:!r.classList.contains('on')}})});
-  $('oRefresh').classList.toggle('on',!!st.claude_refresh);$('oCodex').classList.toggle('on',st.codex_live!==false);$('oSwitch').classList.toggle('on',!!st.codex_switch);$('swAddRow').classList.toggle('hide',!st.codex_switch);$('oFull').classList.toggle('on',!!st.hide_on_fullscreen);$('oAuto').classList.toggle('on',!!D.autostart);
+  $('oRefresh').classList.toggle('on',!!st.claude_refresh);$('oCodex').classList.toggle('on',st.codex_live!==false);$('oDollar').classList.toggle('on',st.codex_dollar!==false);$('oSwitch').classList.toggle('on',!!st.codex_switch);$('swAddRow').classList.toggle('hide',!st.codex_switch);$('oFull').classList.toggle('on',!!st.hide_on_fullscreen);$('oAuto').classList.toggle('on',!!D.autostart);
   $('mVal').textContent=(st.snap_margin??8)+'px';
   const disp=st.display||'desktop',seg=(id,v)=>document.querySelectorAll('#'+id+' button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
   seg('dispSeg',disp);seg('tbsSeg',st.taskbar_style||'stack');seg('tboSeg',st.taskbar_open||'click');
@@ -898,6 +915,7 @@ $('pN').onclick=openSettings;
 $('bDone').onclick=()=>{closeSet();pinned=false;updPin();if(!hover)setOpen(false)};
 $('oRefresh').onclick=()=>saveSet({claude_refresh:!$('oRefresh').classList.contains('on')});
 $('oCodex').onclick=()=>saveSet({codex_live:!$('oCodex').classList.contains('on')});
+$('oDollar').onclick=()=>saveSet({codex_dollar:!$('oDollar').classList.contains('on')});
 $('oSwitch').onclick=async()=>{await saveSet({codex_switch:!$('oSwitch').classList.contains('on')});pullSw()};
 $('bSwAdd').onclick=async()=>{closeSet();pinned=false;updPin();await pullSw();swAdd()};  // 回到主界面，确认和提示都在切换列表下面
 $('oFull').onclick=()=>saveSet({hide_on_fullscreen:!$('oFull').classList.contains('on')});

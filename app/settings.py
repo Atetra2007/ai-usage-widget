@@ -39,6 +39,9 @@ DEFAULTS = {
     "codex_labels": {},         # 账号显示名，例如 {"me@example.com": "主号"}
     "codex_poll_seconds": 180,
     "codex_switch": False,      # 手动切号（只在点按钮时换 auth.json，见 providers/codex_switch.py）
+    "codex_dollar": True,       # Codex 5h / 周满额估算（token 与按官方 API 价折算的美元，只读本机日志）
+    "codex_prices": {},         # 自定义或覆盖的模型单价：{"model": [输入, 缓存输入, 输出]}（USD / 1M token）
+    "codex_fast_multiplier": 2, # Fast / priority 档位的计价倍率
     "warn_percent": 70,
     "danger_percent": 90,
     "snap_distance": 48,
@@ -57,7 +60,7 @@ DEFAULTS = {
 }
 
 # 允许界面修改的键
-EDITABLE = {"sources", "style", "mode", "lang", "claude_refresh", "codex_live", "codex_switch", "warn_percent", "danger_percent",
+EDITABLE = {"sources", "style", "mode", "lang", "claude_refresh", "codex_live", "codex_switch", "codex_dollar", "warn_percent", "danger_percent",
             "snap_distance", "snap_margin", "hide_on_fullscreen", "local_log_dirs", "seen",
             "display", "taskbar_style", "taskbar_open", "tray_icon"}
 
@@ -139,7 +142,7 @@ class Settings:
                 elif (k == "display" and v not in DISPLAYS) or (k == "taskbar_style" and v not in TB_STYLES) \
                         or (k == "taskbar_open" and v not in ("click", "hover")):
                     continue
-                elif k == "tray_icon":
+                elif k in ("tray_icon", "codex_dollar"):
                     v = bool(v)
                 elif k in ("warn_percent", "danger_percent", "snap_distance", "snap_margin"):
                     try:

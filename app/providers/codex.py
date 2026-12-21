@@ -13,9 +13,13 @@
 import base64
 import glob
 import hashlib
+import io
 import json
+import math
 import os
+import re
 import sqlite3
+import statistics
 import threading
 import urllib.error
 import urllib.request
@@ -23,6 +27,11 @@ from collections import defaultdict
 from pathlib import Path
 
 from .common import History, local_date, now, parse_iso, today, window_info  # noqa: F401
+
+try:
+    import zstandard as _zstd
+except ImportError:
+    _zstd = None
 
 CODEX_USAGE_URL = "https://chatgpt.com/backend-api/wham/usage"
 CODEX_ACCOUNTS_URL = "https://chatgpt.com/backend-api/wham/accounts/check"  # Codex 桌面版查空间名用的同一个
@@ -42,6 +51,121 @@ TOOL_APPDATA_DIRS = ("com.antigravity.cockpit-tools", "cockpit-tools", "codex-sw
 CODEX_SUBDIRS = ("accounts", "profiles", "auths", "auth", "switch", "backup", "backups")
 SKIP_DIRS = {"sessions", "archived_sessions", "log", "logs", "cache", "Cache", "Code Cache", "GPUCache",
              "node_modules", ".git", "tmp", "EBWebView", "shell_snapshots", "plugins"}
+
+# 官方 API 标准价（USD / 1M token）：(输入, 缓存输入, 输出)，2026-12 核实
+DEFAULT_PRICES = {
+    "gpt-6.3-astra": (8.0, 0.40, 40.0),
+    "gpt-6-astra": (10.0, 1.0, 50.0),
+}
+MIN_D = {"5h": 5, "wk": 3}       # 低于该百分比变化量时不出满额估算（整数百分比误差太大）
+HIGH_D = {"5h": 20, "wk": 15}    # 达到该变化量时本窗口估算够稳，优先覆盖历史中位数
+KEEP_DAYS = 60                   # 窗口统计保留天数
+_SUFFIX_RE = re.compile(r"^-(\d{4}-\d{2}-\d{2}|\d{8}|latest|preview)$")
+_META_HINTS = ('"token_usage_record"', '"thread_settings_applied"', '"turn_context"')
+
+
+def kind(mins):
+    return "wk" if mins >= 1440 else "5h"
+
+
+def norm_tier(t):
+    return "fast" if str(t or "").strip().lower() in ("priority", "fast") else "default"
+
+
+def _parse_price(v):
+    """接受 [in, cached, out] 或 {"input", "cached", "output"}；不合法返回 None。"""
+    if isinstance(v, (list, tuple)) and len(v) == 3:
+        vals = v
+    elif isinstance(v, dict):
+        vals = (v.get("input"), v.get("cached"), v.get("output"))
+    else:
+        return None
+    out = []
+    for x in vals:
+        if isinstance(x, bool) or not isinstance(x, (int, float)):
+            return None
+        fx = float(x)
+        if not math.isfinite(fx) or fx < 0:
+            return None
+        out.append(fx)
+    return tuple(out)
+
+
+def price_table(over=None):
+    """合并内置价目表与 settings.json 里的 codex_prices 覆盖项。"""
+    table = dict(DEFAULT_PRICES)
+    if isinstance(over, dict):
+        for k, v in over.items():
+            if not isinstance(k, str) or not k.strip():
+                continue
+            p = _parse_price(v)
+            if p is not None:
+                table[k.strip().lower()] = p
+    return table
+
+
+def match_price(model, table):
+    """先精确匹配，再按最长前缀 + 日期/快照后缀匹配，避免 -mini 误套主模型价格。"""
+    m = str(model or "").strip().lower()
+    if not m:
+        return None
+    if m in table:
+        return table[m]
+    best = None
+    for k in table:
+        if len(k) < len(m) and m.startswith(k) and _SUFFIX_RE.match(m[len(k):]):
+            if best is None or len(k) > len(best):
+                best = k
+    return table[best] if best is not None else None
+
+
+def bucket_cost(buckets, table, fast_mult=2.0):
+    """按 (model|tier) token 桶折算 (usd, tokens, unknown)；未知模型不计价并标 unknown。"""
+    usd = 0.0
+    tokens = 0
+    unknown = False
+    mult = float(fast_mult) if isinstance(fast_mult, (int, float)) and not isinstance(fast_mult, bool) and fast_mult > 0 else 2.0
+    for bk, vals in (buckets or {}).items():
+        if not isinstance(vals, (list, tuple)) or len(vals) < 3:
+            continue
+        u, c, o = max(0, int(vals[0] or 0)), max(0, int(vals[1] or 0)), max(0, int(vals[2] or 0))
+        tot = u + c + o
+        tokens += tot
+        if tot <= 0:
+            continue
+        model, _, tier = str(bk).partition("|")
+        p = match_price(model, table)
+        if p is None:
+            unknown = True
+            continue
+        cost = (u * p[0] + c * p[1] + o * p[2]) / 1e6
+        if tier == "fast":
+            cost *= mult
+        usd += cost
+    return usd, tokens, unknown
+
+
+def file_key(path):
+    """文件路径短哈希：先剥离 .zst 再做路径归一化，压缩前后映射到同一个键。"""
+    p = str(path or "")
+    if p.lower().endswith(".zst"):
+        p = p[:-4]
+    p = os.path.normcase(os.path.abspath(p))
+    return hashlib.sha256(p.encode("utf-8", "replace")).hexdigest()[:16]
+
+
+def _open_log(path):
+    if path.lower().endswith(".zst"):
+        if _zstd is None:
+            raise RuntimeError("zstandard not installed")
+        raw = open(path, "rb")
+        try:
+            reader = _zstd.ZstdDecompressor().stream_reader(raw)
+            return io.TextIOWrapper(reader, encoding="utf-8", errors="replace")
+        except Exception:
+            raw.close()
+            raise
+    return open(path, "r", encoding="utf-8", errors="replace")
 
 
 def codex_home():
@@ -467,6 +591,258 @@ def key_id(key):
     return hashlib.sha256(key.encode()).hexdigest()[:12]
 
 
+# ---------------------------------------------------------------- 窗口满额持久化（data/codex_windows.json，不含邮箱和令牌）
+class WindowsStore:
+    def __init__(self, path):
+        self.path = path
+        self.d = {"v": 1, "windows": []}
+        self.dirty = False
+        if path:
+            try:
+                with open(path, "r", encoding="utf-8") as f:
+                    d = json.load(f)
+                if isinstance(d, dict) and isinstance(d.get("windows"), list):
+                    self.d = {"v": 1, "windows": [w for w in d["windows"] if isinstance(w, dict) and isinstance(w.get("files"), dict)]}
+            except Exception:
+                pass
+
+    @staticmethod
+    def _find(wins, mins, resets_at):
+        best_i, best_diff = None, None
+        for i, w in enumerate(wins):
+            if w.get("mins") != mins:
+                continue
+            ra = w.get("resets_at")
+            if ra is None:
+                continue
+            diff = abs(ra - resets_at)
+            if diff <= SAME and (best_diff is None or diff < best_diff):
+                best_i, best_diff = i, diff
+        return best_i
+
+    def merge_file(self, fk, recs):
+        """用单个文件的窗口记录覆盖它在各窗口里的槽位；这次没出现的旧槽位删掉。"""
+        wins = self.d["windows"]
+        matched = set()
+        for rec in recs or ():
+            if not isinstance(rec, dict) or not rec.get("mins") or rec.get("resets_at") is None:
+                continue
+            slot = {
+                "first_ts": rec.get("first_ts") or 0,
+                "first_used": rec.get("first_used") or 0,
+                "max_used": rec.get("max_used") or 0,
+                "first": rec.get("first"),
+                "b": rec.get("b") or {},
+            }
+            idx = self._find(wins, rec["mins"], rec["resets_at"])
+            if idx is None:
+                wins.append({
+                    "mins": rec["mins"],
+                    "resets_at": rec["resets_at"],
+                    "owner": None,
+                    "plan": rec.get("plan"),
+                    "acct": rec.get("acct"),
+                    "wk": rec.get("wk"),
+                    "files": {fk: slot},
+                })
+                matched.add(len(wins) - 1)
+                self.dirty = True
+            else:
+                matched.add(idx)
+                w = wins[idx]
+                if w["files"].get(fk) != slot:
+                    w["files"][fk] = slot
+                    self.dirty = True
+                if rec.get("wk") is not None and w.get("wk") is None:
+                    w["wk"] = rec["wk"]
+                    self.dirty = True
+                if rec.get("plan") and not w.get("plan"):
+                    w["plan"] = rec["plan"]
+                    self.dirty = True
+                if rec.get("acct") and not w.get("acct"):
+                    w["acct"] = rec["acct"]
+                    self.dirty = True
+        for i, w in enumerate(wins):
+            if i not in matched and fk in w["files"]:
+                del w["files"][fk]
+                self.dirty = True
+
+    def tag(self, mins, resets_at, owner_kid, plan=None):
+        if not owner_kid or not mins or resets_at is None:
+            return
+        idx = self._find(self.d["windows"], mins, resets_at)
+        if idx is None:
+            return
+        w = self.d["windows"][idx]
+        if w.get("owner") != owner_kid:
+            w["owner"] = owner_kid
+            self.dirty = True
+        if plan and w.get("plan") != plan:
+            w["plan"] = plan
+            self.dirty = True
+
+    def tag_w(self, w_dict, owner_kid, plan=None):
+        if not owner_kid or not isinstance(w_dict, dict):
+            return
+        for x in w_dict.values():
+            if _live(x):
+                self.tag(x["mins"], x["resets_at"], owner_kid, plan)
+
+    def prune(self, ts):
+        cutoff = ts - KEEP_DAYS * 86400
+        keep = [w for w in self.d["windows"] if w.get("files") and (w.get("resets_at") or 0) >= cutoff]
+        if len(keep) != len(self.d["windows"]):
+            self.d["windows"] = keep
+            self.dirty = True
+
+    def save(self):
+        if not self.dirty or not self.path:
+            return
+        try:
+            tmp = self.path + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(self.d, f, ensure_ascii=False)
+            os.replace(tmp, self.path)
+            self.dirty = False
+        except Exception:
+            pass
+
+    @staticmethod
+    def combine(win, table, mult):
+        vals = list((win.get("files") or {}).values())
+        if not vals:
+            return None
+        anchor = min(vals, key=lambda v: (float(v.get("first_used") or 0), float(v.get("first_ts") or 0)))
+        u1 = float(anchor.get("first_used") or 0)
+        un = max(float(v.get("max_used") or 0) for v in vals)
+        d = un - u1
+        net = defaultdict(lambda: [0, 0, 0])
+        for v in vals:
+            for bk, arr in (v.get("b") or {}).items():
+                if isinstance(arr, list) and len(arr) >= 3:
+                    t = net[bk]
+                    t[0] += int(arr[0] or 0)
+                    t[1] += int(arr[1] or 0)
+                    t[2] += int(arr[2] or 0)
+        af = anchor.get("first")
+        if isinstance(af, list) and len(af) >= 4:
+            t = net[af[0]]
+            t[0] = max(0, t[0] - int(af[1] or 0))
+            t[1] = max(0, t[1] - int(af[2] or 0))
+            t[2] = max(0, t[2] - int(af[3] or 0))
+        usd, tokens, unknown = bucket_cost(net, table, mult)
+        k = kind(win["mins"])
+        ok = (not unknown) and usd > 0 and d >= MIN_D[k]
+        full_usd = usd / d * 100 if ok else None
+        full_tok = tokens / d * 100 if ok else None
+        lo = usd / (d + 1) * 100 if ok else None
+        hi = usd / (d - 1) * 100 if (ok and d > 1) else None
+        return {"u1": u1, "un": un, "d": d, "usd": usd, "tokens": tokens, "unknown": unknown,
+                "full_usd": full_usd, "full_tok": full_tok, "lo": lo, "hi": hi}
+
+    def view(self, table, mult, accs=None):
+        accs = accs or {}
+        by_kid = {key_id(k): a for k, a in accs.items() if not a.get("anon")}
+        acct_hits = defaultdict(list)
+        for k, a in accs.items():
+            if a.get("anon"):
+                continue
+            aid = k.split("/", 1)[0]
+            if aid and aid != "-":
+                acct_hits[hashlib.sha256(aid.encode()).hexdigest()[:12]].append(key_id(k))
+        by_acct_h = {h: kids[0] for h, kids in acct_hits.items() if len(kids) == 1}
+
+        def fp_owner(w):
+            fp = (w["mins"], w["resets_at"])
+            for k, a in accs.items():
+                if a.get("anon"):
+                    continue
+                if any(_same(tuple(f), fp) for f in a.get("fps") or ()):
+                    return key_id(k)
+            return None
+
+        owners = [w.get("owner") or fp_owner(w) or by_acct_h.get(w.get("acct")) for w in self.d["windows"]]
+        wk_rows = [(w["resets_at"], owners[i]) for i, w in enumerate(self.d["windows"])
+                   if kind(w["mins"]) == "wk" and owners[i] and w.get("resets_at") is not None]
+        out = []
+        for i, w in enumerate(self.d["windows"]):
+            owner = owners[i]
+            k = kind(w["mins"])
+            if not owner and k == "5h" and w.get("wk") is not None:
+                best_o, best_diff = None, None
+                for wr, wo in wk_rows:
+                    diff = abs(wr - w["wk"])
+                    if diff <= SAME and (best_diff is None or diff < best_diff):
+                        best_o, best_diff = wo, diff
+                owner = best_o
+            plan = w.get("plan") or (by_kid[owner].get("plan") if owner in by_kid else None)
+            out.append({"mins": w["mins"], "resets_at": w["resets_at"], "kind": k,
+                        "owner": owner, "plan": plan, "comb": self.combine(w, table, mult)})
+        return out
+
+
+def estimate(view, kid, plan, x, ts=None):
+    """按高置信本窗口 → 本号历史中位数 → 低阈值本窗口 → 同套餐历史中位数估算满额。"""
+    if not x or not x.get("mins"):
+        return None
+    ts = now() if ts is None else ts
+    mins = x["mins"]
+    k = kind(mins)
+    resets = x.get("resets_at")
+    cur_row, best_diff = None, None
+    if resets and resets > ts:
+        for r in view:
+            if r["mins"] == mins:
+                diff = abs(r["resets_at"] - resets)
+                if diff <= SAME and (best_diff is None or diff < best_diff):
+                    cur_row, best_diff = r, diff
+    cur = cur_row["comb"] if cur_row else None
+    cur_ok = bool(cur and cur["full_usd"] is not None)
+
+    def pack_win():
+        return {"usd": round(cur["full_usd"], 2), "tokens": int(round(cur["full_tok"])),
+                "src": "window", "n": 1,
+                "lo": round(cur["lo"], 2) if cur["lo"] is not None else None,
+                "hi": round(cur["hi"], 2) if cur["hi"] is not None else None}
+
+    if cur_ok and cur["d"] >= HIGH_D[k]:
+        return pack_win()
+    if kid:
+        cutoff = cur_row["resets_at"] if cur_row else ts
+        hist = [r for r in view if r["kind"] == k and r["owner"] == kid and r is not cur_row
+                and (r["resets_at"] < cutoff if cur_row else r["resets_at"] <= cutoff)
+                and r["comb"] and r["comb"]["full_usd"] is not None]
+        hist.sort(key=lambda r: r["resets_at"], reverse=True)
+        hist = hist[:10]
+        if hist:
+            return {"usd": round(statistics.median(r["comb"]["full_usd"] for r in hist), 2),
+                    "tokens": int(round(statistics.median(r["comb"]["full_tok"] for r in hist))),
+                    "src": "history", "n": len(hist), "lo": None, "hi": None}
+    if cur_ok:
+        return pack_win()
+    if plan:
+        prows = [r for r in view if r["kind"] == k and r["plan"] == plan and r is not cur_row
+                 and r["resets_at"] <= ts and r["comb"] and r["comb"]["full_usd"] is not None]
+        prows.sort(key=lambda r: r["resets_at"], reverse=True)
+        prows = prows[:20]
+        if prows:
+            return {"usd": round(statistics.median(r["comb"]["full_usd"] for r in prows), 2),
+                    "tokens": int(round(statistics.median(r["comb"]["full_tok"] for r in prows))),
+                    "src": "plan", "n": len(prows), "lo": None, "hi": None}
+    return None
+
+
+def _own_usage(last, cur):
+    """会话日志第一条 token 记录里这一次请求自己的 (总量, 新增)。
+    分叉出来的会话，累计数接着原会话往上加，所以用 last_token_usage；没有这个字段时退回累计数。"""
+    if not isinstance(last, dict) or "total_tokens" not in last:
+        return cur
+    total = int(last.get("total_tokens") or 0)
+    fresh = (int(last.get("input_tokens") or 0) - int(last.get("cached_input_tokens") or 0)
+             + int(last.get("output_tokens") or 0))
+    return min(cur[0], max(0, total)), min(cur[1], max(0, fresh))
+
+
 # ---------------------------------------------------------------- 采集
 class CodexCollector:
     def __init__(self, sessions_dir, cache, history, data_dir=None, opts=None):
@@ -478,6 +854,8 @@ class CodexCollector:
         self.opts = opts or (lambda: {})
         self.lock = threading.RLock()
         self.store = Accounts(os.path.join(data_dir, "codex_accounts.json") if data_dir else None)
+        self.wins = WindowsStore(os.path.join(data_dir, "codex_windows.json") if data_dir else None)
+        self._win_view = []
         self.current = None      # auth.json 里当前登录的号（令牌只在内存里）
         self.found = {}          # 切换工具里找到的号：key -> identity
         self.found_paths = {}
@@ -499,51 +877,167 @@ class CodexCollector:
     # ---- 日志
     def _parse(self, path):
         daily = defaultdict(lambda: {"total": 0, "fresh": 0})
+        over = defaultdict(lambda: {"total": 0, "fresh": 0})  # 旧算法在这个文件里多算的量，用于一次性修正历史
         prev = None
+        prev_parts = None
+        prev_total = None
+        model_rec = None
+        model_set = None
+        model_ctx = None
+        tier = "default"
+        wins = []
         rls = {}  # 指纹 -> 这个文件里该窗口最新的一条快照（一个会话里途中换号也能分开）
         start = None  # 会话开始时间：Codex 启动时读一次登录信息，切号前开的会话还用原来的号
-        with open(path, "r", encoding="utf-8", errors="replace") as f:
+        acct_h = None  # session_meta.creator_account_id 的短哈希（只存哈希，不存明文 ID）
+        with _open_log(path) as f:
             for n, line in enumerate(f):
-                if n == 0:
-                    try:
-                        start = parse_iso((json.loads(line) or {}).get("timestamp"))
-                    except Exception:
-                        start = None
-                if '"token_count"' not in line:
+                is_tc = '"token_count"' in line
+                head = line[:300]
+                is_meta = any(h in head for h in _META_HINTS)
+                if not is_tc and not is_meta:
+                    if n == 0:
+                        try:
+                            d0 = json.loads(line) or {}
+                            start = parse_iso(d0.get("timestamp"))
+                            p0 = d0.get("payload") or {}
+                            if d0.get("type") == "session_meta" and isinstance(p0, dict):
+                                cid = p0.get("creator_account_id")
+                                if isinstance(cid, str) and cid:
+                                    acct_h = hashlib.sha256(cid.encode()).hexdigest()[:12]
+                        except Exception:
+                            start = None
                     continue
                 try:
                     d = json.loads(line)
                 except Exception:
                     continue
+                if n == 0:
+                    start = parse_iso((d or {}).get("timestamp"))
+                    p0 = (d or {}).get("payload") or {}
+                    if (d or {}).get("type") == "session_meta" and isinstance(p0, dict):
+                        cid = p0.get("creator_account_id")
+                        if isinstance(cid, str) and cid:
+                            acct_h = hashlib.sha256(cid.encode()).hexdigest()[:12]
+                dtype = d.get("type")
                 p = d.get("payload") or {}
-                if p.get("type") != "token_count":
+                if not isinstance(p, dict):
+                    continue
+                ptype = p.get("type")
+                if ptype == "thread_settings_applied":
+                    ts_obj = p.get("thread_settings")
+                    if isinstance(ts_obj, dict):
+                        if isinstance(ts_obj.get("model"), str) and ts_obj["model"]:
+                            model_set = ts_obj["model"]
+                        if "service_tier" in ts_obj:
+                            tier = norm_tier(ts_obj.get("service_tier"))
+                    continue
+                if dtype == "turn_context":
+                    if isinstance(p.get("model"), str) and p["model"]:
+                        model_ctx = p["model"]
+                    continue
+                if dtype == "token_usage_record":
+                    if isinstance(p.get("model"), str) and p["model"]:
+                        model_rec = p["model"]
+                    continue
+                if ptype != "token_count":
                     continue
                 ts = parse_iso(d.get("timestamp")) or 0
                 info = p.get("info") or {}
                 tot = info.get("total_token_usage")
+                u = c = o = 0
                 if tot:
                     cur = (int(tot.get("total_tokens", 0)),
                            int(tot.get("input_tokens", 0)) - int(tot.get("cached_input_tokens", 0))
                            + int(tot.get("output_tokens", 0)))
-                    if prev is None or cur[0] < prev[0]:
+                    day = local_date(ts) if ts else today()
+                    if prev is None:
+                        # 分叉出来的会话：第一条的累计数里带着原会话已经用掉的量，只算这一次请求自己的用量
+                        delta = _own_usage(info.get("last_token_usage"), cur)
+                        if cur[0] > delta[0]:
+                            over[day]["total"] += cur[0] - delta[0]
+                            over[day]["fresh"] += cur[1] - delta[1]
+                    elif cur[0] < prev[0]:
                         delta = cur
                     else:
                         delta = (cur[0] - prev[0], max(0, cur[1] - prev[1]))
                     prev = cur
-                    day = local_date(ts) if ts else today()
                     daily[day]["total"] += delta[0]
                     daily[day]["fresh"] += delta[1]
+
+                    # 计费增量：分叉会话首条或累计值变小时优先用 last_token_usage，避免把父会话历史算进当前窗口
+                    parts = (int(tot.get("input_tokens", 0) or 0),
+                             int(tot.get("cached_input_tokens", 0) or 0),
+                             int(tot.get("output_tokens", 0) or 0),
+                             int(tot.get("reasoning_output_tokens", 0) or 0))
+                    ctot = int(tot.get("total_tokens", 0) or 0)
+                    if prev_total is None or ctot < prev_total:
+                        last = info.get("last_token_usage")
+                        if isinstance(last, dict):
+                            dp = (int(last.get("input_tokens", 0) or 0),
+                                  int(last.get("cached_input_tokens", 0) or 0),
+                                  int(last.get("output_tokens", 0) or 0),
+                                  int(last.get("reasoning_output_tokens", 0) or 0))
+                        else:
+                            dp = parts
+                    else:
+                        dp = tuple(max(0, parts[i] - prev_parts[i]) for i in range(4))
+                    prev_parts = parts
+                    prev_total = ctot
+                    u = max(0, dp[0] - dp[1])
+                    c = max(0, dp[1])
+                    o = max(0, dp[2])
+                    if info.get("last_usage_includes_reasoning") is False:
+                        o += max(0, dp[3])
+                bkey = f"{(model_rec or model_set or model_ctx or '').strip().lower()}|{tier}"
                 r = p.get("rate_limits") or {}
                 if r.get("limit_id") not in (None, "codex"):
                     continue  # 其他功能的单独额度，不是 Codex 主额度
                 w = norm_windows(r, ts)
+                rplan = r.get("plan_type")
+                wk_x = w.get("weekly")
+                wk_ra = wk_x["resets_at"] if wk_x and _live(wk_x) else None
+                for wname, x in w.items():
+                    if not _live(x):
+                        continue
+                    idx = WindowsStore._find(wins, x["mins"], x["resets_at"])
+                    if idx is None:
+                        rec = {"mins": x["mins"], "resets_at": x["resets_at"],
+                               "first_ts": ts, "first_used": x["used"], "max_used": x["used"],
+                               "first": [bkey, u, c, o], "b": {}}
+                        if rplan:
+                            rec["plan"] = rplan
+                        if acct_h:
+                            rec["acct"] = acct_h
+                        if wname == "five_hour" and wk_ra is not None:
+                            rec["wk"] = wk_ra
+                        if u + c + o > 0:
+                            rec["b"][bkey] = [u, c, o]
+                        wins.append(rec)
+                    else:
+                        rec = wins[idx]
+                        if rplan and not rec.get("plan"):
+                            rec["plan"] = rplan
+                        if acct_h and not rec.get("acct"):
+                            rec["acct"] = acct_h
+                        if wname == "five_hour" and wk_ra is not None and rec.get("wk") is None:
+                            rec["wk"] = wk_ra
+                        if rec["max_used"] < 100 and u + c + o > 0:
+                            arr = rec["b"].get(bkey)
+                            if arr is None:
+                                rec["b"][bkey] = [u, c, o]
+                            else:
+                                arr[0] += u
+                                arr[1] += c
+                                arr[2] += o
+                        if x["used"] > rec["max_used"]:
+                            rec["max_used"] = x["used"]
                 fp = _fp(w)
                 if w and ts:
                     k = "%d:%d" % (fp[0], round(fp[1] / 60)) if fp else "-"
                     if k not in rls or ts >= rls[k][0]:
                         rls[k] = [ts, w, r.get("plan_type"), start]
         snaps = sorted(rls.values(), key=lambda x: x[0])[-6:]
-        return {"daily": dict(daily), "snaps": snaps}
+        return json.loads(json.dumps({"daily": dict(daily), "over": dict(over), "snaps": snaps, "wins": wins}))
 
     def _read_current(self):
         ident, mtime = None, None
@@ -560,28 +1054,52 @@ class CodexCollector:
             if ident or mtime:  # 退出登录 / 改用 API key 也记一笔，之后的快照就不算到原来的号上
                 self.store.observe(ident["key"] if ident else None, mtime)
 
+    def _refresh_win_view(self):
+        o = self.opts() or {}
+        table = price_table(o.get("prices"))
+        mult = o.get("fast_mult", 2)
+        self._win_view = self.wins.view(table, mult, self.store.accs)
+
     def scan(self):
         files = glob.glob(os.path.join(self.dir, "**", "rollout-*.jsonl"), recursive=True)
+        jsonl_keys = {file_key(fp) for fp in files}
+        zst_files = []
+        if _zstd is not None:
+            for fp in glob.glob(os.path.join(self.dir, "**", "rollout-*.jsonl.zst"), recursive=True):
+                if file_key(fp) not in jsonl_keys:
+                    zst_files.append(fp)
+        all_files = files + zst_files
         merged = defaultdict(lambda: {"total": 0, "fresh": 0})
+        over = defaultdict(lambda: {"total": 0, "fresh": 0})
         snaps = []
-        for fp in files:
+        parsed_wins = []
+        for fp in all_files:
             try:
                 st = os.stat(fp)
             except OSError:
                 continue
-            v = self.cache.get("codex2:" + fp, st)
+            v = self.cache.get("codex4:" + fp, st)
             if v is None:
                 try:
                     v = self._parse(fp)
                 except Exception:
                     continue
-                self.cache.put("codex2:" + fp, st, v)
-            for day, vals in v["daily"].items():
-                merged[day]["total"] += vals["total"]
-                merged[day]["fresh"] += vals["fresh"]
-            snaps += v.get("snaps") or []
-        self.cache.prune("codex:", set())  # 旧版缓存格式
-        self.cache.prune("codex2:", {"codex2:" + fp for fp in files})
+                self.cache.put("codex4:" + fp, st, v)
+            is_zst = fp.lower().endswith(".zst")
+            if not is_zst:
+                for day, vals in v["daily"].items():
+                    merged[day]["total"] += vals["total"]
+                    merged[day]["fresh"] += vals["fresh"]
+                for day, vals in (v.get("over") or {}).items():
+                    over[day]["total"] += vals["total"]
+                    over[day]["fresh"] += vals["fresh"]
+                snaps += v.get("snaps") or []
+            parsed_wins.append((file_key(fp), v.get("wins") or []))
+        for old in ("codex:", "codex2:", "codex3:"):  # 旧版缓存格式
+            self.cache.prune(old, set())
+        self.cache.prune("codex4:", {"codex4:" + fp for fp in all_files})
+        # 以前把分叉会话从原会话带过来的累计数也算成了当天用量，已存的每日用量里减掉一次
+        self.history.fix_once("codex_fork_v1", "codex", over)
         self.history.merge("codex", merged)
         self.files = len(files)
         self._read_current()
@@ -589,10 +1107,15 @@ class CodexCollector:
         snaps.sort(key=lambda x: x[0])
         self.latest = snaps[-1] if snaps else None
         with self.lock:
+            for fk, recs in parsed_wins:
+                self.wins.merge_file(fk, recs)
             self._assign(snaps)
             keep = set(self.found) | ({self.current["key"]} if self.current else set())
             self.store.prune(keep)
+            self.wins.prune(now())
+            self._refresh_win_view()
             self.store.save()
+            self.wins.save()
         return self.build()
 
     def _assign(self, snaps):
@@ -639,6 +1162,8 @@ class CodexCollector:
                 return
             stats["anon" if k.startswith("anon:") else "login"] += 1
         st.update(k, ts, w, "log", plan)
+        if not k.startswith("anon:"):
+            self.wins.tag_w(w, key_id(k), plan or st.accs[k].get("plan"))
 
     def _unverified(self, key, ts):
         """接口还没在这条快照之后查过这个号：请后台尽快查一次（同一个号最多 URGENT_EVERY 秒一次），返回 True。
@@ -734,6 +1259,7 @@ class CodexCollector:
                         self.store.accs[key]["plan"] = plan
                     if w:
                         self.store.update(key, now(), w, "api")
+                        self.wins.tag_w(w, key_id(key), plan or self.store.accs[key].get("plan"))
                 self.api_at[key] = asked
                 self.err[key] = None
                 self.backoff[key] = every
@@ -753,7 +1279,9 @@ class CodexCollector:
                 self.next_poll[key] = now() + every
         if changed:
             with self.lock:
+                self._refresh_win_view()
                 self.store.save()
+                self.wins.save()
         self.build()
 
     def kick(self):
@@ -783,9 +1311,12 @@ class CodexCollector:
     def build(self):
         o = self.opts() or {}
         labels = o.get("labels") or {}
+        show_est = bool(o.get("dollar", True))
         cur = self.current["key"] if self.current else None
+        t = now()
         with self.lock:
             accs = self.store.accs
+            wview = list(self._win_view)
             keys = [k for k, a in accs.items() if k == cur or a.get("snap")]
             keys.sort(key=lambda k: (k != cur, k not in self.vault_keys, bool(accs[k].get("anon")),
                                      -(accs[k].get("seen") or 0)))
@@ -795,13 +1326,17 @@ class CodexCollector:
                 a = accs[k]
                 snap = a.get("snap") or {}
                 w = snap.get("w") or {}
+                kid = None if a.get("anon") else key_id(k)
                 e = {"id": key_id(k), "label": self._label(k, a, labels), "plan": a.get("plan"), "current": k == cur,
                      "anon": bool(a.get("anon")), "updated": snap.get("ts"), "src": snap.get("src"),
                      "error": self.err.get(k) if k in self.found or k == cur else None,
                      "live": bool(self.found.get(k) or k == cur)}
                 for name in ("five_hour", "weekly"):
                     x = w.get(name)
-                    e[name] = window_info(x["used"], x["resets_at"], x["mins"]) if x else None
+                    info = window_info(x["used"], x["resets_at"], x["mins"]) if x else None
+                    if info and show_est:
+                        info["est"] = estimate(wview, kid, a.get("plan"), x, t)
+                    e[name] = info
                 if e["label"]:
                     names.setdefault(e["label"], []).append(e)
                 out.append(e)
@@ -819,14 +1354,23 @@ class CodexCollector:
             snap = ca.get("snap") or {}
             st["updated"] = snap.get("ts")
             w = snap.get("w") or {}
+            cur_kid = key_id(cur)
+            cur_plan = ca.get("plan")
         elif self.latest:  # 认不出账号：退回老办法
             st["updated"], w = self.latest[0], self.latest[1]
+            cur_kid = None
+            cur_plan = self.latest[2] if len(self.latest) > 2 else None
         else:
             w = {}
+            cur_kid = None
+            cur_plan = None
         for name in ("five_hour", "weekly"):
             x = w.get(name)
             if x:
-                st[name] = window_info(x["used"], x["resets_at"], x["mins"])
+                info = window_info(x["used"], x["resets_at"], x["mins"])
+                if info and show_est:
+                    info["est"] = estimate(wview, cur_kid, cur_plan, x, t)
+                st[name] = info
         # 没有订阅登录（API key / 中转站）、日志里也没有额度：只有 token 可显示，界面按「仅 token」画
         st["logs_only"] = bool(self.files) and cur is None and not out and not st["five_hour"] and not st["weekly"]
         self.state = st
@@ -877,6 +1421,16 @@ def diagnose(out_path=None, live=True):
             p("接口查询:", _mask(ident["email"]), "错误=" + str(c.err.get(k)), "额度=" + json.dumps(s.get("w"))[:300])
     c.scan()
     p("日志快照归属:", json.dumps(getattr(c, "assign_stats", {})), "日志文件数:", c.files)
+    kid_email = {key_id(k): a.get("email") for k, a in c.store.accs.items() if not a.get("anon")}
+    for r in sorted(c._win_view, key=lambda x: (x["mins"], x["resets_at"])):
+        comb = r["comb"] or {}
+        lab = "周" if r["kind"] == "wk" else "5h"
+        full = (f"≈{comb['full_tok'] / 1e6:.1f}M/${comb['full_usd']:.1f}"
+                if comb.get("full_usd") is not None else "-")
+        unk = " [unknown_model]" if comb.get("unknown") else ""
+        who = _mask(kid_email[r["owner"]]) if r.get("owner") in kid_email else "?"
+        p(f"窗口: {lab} {fmt(r['resets_at'])} {comb.get('u1', 0):.0f}→{comb.get('un', 0):.0f} "
+          f"tokens={comb.get('tokens', 0)} cost=${comb.get('usd', 0):.2f} 满额={full}{unk} 账号={who}")
     for k, a in c.store.accs.items():
         s = a.get("snap") or {}
         p("账号:", "其他账号(未识别)" if a.get("anon") else _mask(a.get("email")), "来源=" + str(s.get("src")),
