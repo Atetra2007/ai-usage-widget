@@ -17,6 +17,7 @@ if APP_DIR not in sys.path:
 
 import paths  # noqa: E402
 import settings as S  # noqa: E402
+from providers import antigravity as P_antigravity  # noqa: E402
 from providers import basalt as P_basalt  # noqa: E402
 from providers import claude as P_claude  # noqa: E402
 from providers import codex as P_codex  # noqa: E402
@@ -86,6 +87,7 @@ class Engine:
         self.switch = P_switch.CodexSwitcher(P_codex.codex_home(), os.path.join(DATA, "codex_vault"),
                                              on_error=lambda: log_error("codex switch: carry projects"))
         self.codex = P_codex.CodexCollector(P_codex.default_dir(), self.cache, self.history, DATA, self._codex_opts)
+        self.antigravity = P_antigravity.AntigravityCollector(DATA)  # 只读本机正在运行的 Antigravity 服务
         self._local_dirs = None
         self._local_key = None
         self._mode_at = 0
@@ -184,6 +186,10 @@ class Engine:
             self.claude.allow_refresh = bool(self.st.get("claude_refresh", True))
             self.claude.poll_usage()
 
+    def _antigravity(self):
+        if self.on("antigravity"):
+            self.antigravity.poll()
+
     def _gpu(self):
         self.gpu = P_gpu.read_gpu() if (self.on("local") and self.on("gpu")) else None
 
@@ -208,6 +214,7 @@ class Engine:
               "claude": self.claude.build() if enabled["claude"] else None,
               "claude_login": self.claude_login.status(),  # 空状态和设置里的「登录」链接也要看它
               "codex": self.codex.state if enabled["codex"] else None,
+              "antigravity": self.antigravity.build() if enabled["antigravity"] else None,
               "local": self.local.build(self.gpu) if enabled["local"] else None,
               "lmctl": self.lmctl.build() if enabled["local"] else None,
               "warn": self.st.get("warn_percent", 70), "danger": self.st.get("danger_percent", 90)}
@@ -218,10 +225,11 @@ class Engine:
         """设置改动后立刻刷新一遍。"""
         self.claude.next_poll = 0
         self.codex.kick()
+        self.antigravity.kick()
         self._mode_at = 0  # 设置改了：重新判断用哪个本地引擎
         if self.local:
             self.local._last_full = 0
-        for fn in (self._detect, self._slow, self._claude, self._codex_api, self._gpu, self._fast):
+        for fn in (self._detect, self._slow, self._claude, self._codex_api, self._antigravity, self._gpu, self._fast):
             threading.Thread(target=lambda f=fn: self._safe(f), daemon=True).start()
 
     def _safe(self, fn):
@@ -232,7 +240,7 @@ class Engine:
 
     def start(self):
         for name, iv, fn in (("slow", 15, self._slow), ("claude", 15, self._claude), ("codex_api", 15, self._codex_api),
-                             ("codex_tokens", 30, self.codex_tokens), ("gpu", 2, self._gpu),
+                             ("codex_tokens", 30, self.codex_tokens), ("antigravity", 15, self._antigravity), ("gpu", 2, self._gpu),
                              ("lmctl", 2, self._lm), ("detect", 60, self._detect), ("fast", 1, self._fast)):
             threading.Thread(target=self._loop, args=(name, iv, fn), daemon=True).start()
 
@@ -767,7 +775,7 @@ class Api:
         if self._mode != "tray" and not SETTINGS.get("tray_icon"):
             return []
         en = SETTINGS.get("sources") or {}
-        return [k for k in ("claude", "codex", "local") if en.get(k)]
+        return [k for k in ("claude", "codex", "antigravity", "local") if en.get(k)]
 
     def _apply_display(self, why=""):
         if not (IS_WIN and self._hwnd):

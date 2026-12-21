@@ -63,6 +63,10 @@ body.open.up .pill{border-bottom:0;border-top:1px solid var(--line)}
 .mt span:last-child{margin-left:auto}
 .nm em{font-style:normal;color:var(--ink3);font-size:11px;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .oas{margin-top:3px}
+/* Antigravity：标题行右边是状态（没在运行 / 读不到），下面每组额度一行，和 Claude 栏一样的进度条 */
+.ags{font-size:11px;color:var(--ink3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-left:8px;min-width:0}
+.agg{margin-top:5px}
+.gn{font-size:11px;color:var(--ink2)}
 .oa{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--ink2);padding:3px 0 1px;white-space:nowrap}
 .oa .ol{overflow:hidden;text-overflow:ellipsis;max-width:96px}
 .oa b{font-weight:600;color:var(--ink)}
@@ -192,6 +196,7 @@ body.s-acrylic .nm{gap:8px;color:var(--ink)}
 body.s-acrylic .nm::before{width:16px;font:16px/1 "Segoe Fluent Icons","Segoe MDL2 Assets"}
 body.s-acrylic #sC .nm::before{content:"\E8F2"}
 body.s-acrylic #sX .nm::before{content:"\E943"}
+body.s-acrylic #sA .nm::before{content:"\E709"}
 body.s-acrylic #sL .nm::before{content:"\E950"}
 body.s-acrylic .big{font-size:12px;letter-spacing:0}
 body.s-acrylic .big small{font-size:12px;font-weight:600;color:inherit;margin-left:0}
@@ -298,6 +303,7 @@ body.m-tb #strip:hover,body.m-tb.open #strip{background:var(--hover)}
   <div class="pill pywebview-drag-region" id="pill">
     <span class="pi" id="pC"><span class="dot" id="pcD"></span><b id="pcV">—</b><span>Claude</span><em id="pcE"></em></span>
     <span class="pi" id="pX"><span class="dot" id="pxD"></span><b id="pxV">—</b><span>Codex</span><em id="pxE"></em></span>
+    <span class="pi" id="pA"><span class="dot" id="paD"></span><b id="paV">—</b><span>Antigravity</span><em id="paE"></em></span>
     <span class="pi" id="pL"><span class="dot" id="plD"></span><b id="plV">—</b><span>tok/s</span><em id="plT"></em></span>
     <span class="pi hide" id="pN"><span data-t="setup_hint"></span></span>
     <span class="tgw" id="tgw"><span class="tg" id="tg"></span></span>
@@ -321,6 +327,10 @@ body.m-tb #strip:hover,body.m-tb.open #strip{background:var(--hover)}
         <p class="note hide" id="xNote" data-t="claude_tokens_only"></p>
         <div class="oas hide" id="xO"></div>
         <div class="oas swb hide" id="xW"></div>
+      </div>
+      <div class="sec" id="sA">
+        <div class="top"><span class="nm">Antigravity</span><span class="ags" id="aS"></span></div>
+        <div id="aGs"></div>
       </div>
       <div class="sec" id="sL">
         <div class="top"><span class="nm"><span class="dot" id="lD"></span><span id="lN"></span></span><span class="big" id="lV">—</span></div>
@@ -378,6 +388,8 @@ zh:{setup_hint:'点这里设置',empty:'还没有选择要显示的内容。',op
  local_model:'本地模型',src_claude:'Claude 额度',src_codex:'Codex 额度',src_local:'本地模型速度与用量',src_gpu:'显卡显存',
  d_claude_ok:'已检测到 Claude Code 登录',d_claude_logs_only:'检测到 Claude 的本机日志（没有登录 Claude Code）：只显示 token 用量。订阅额度需要安装 Claude Code 命令行并登录，桌面版的登录不算',d_claude_logs_only_cli:'已安装 Claude Code 但未登录：只显示 token 用量。登录后显示订阅额度（桌面版的登录不算）',d_claude_no_login:'已安装 Claude Code 但未登录（桌面版的登录不算）',d_claude_missing:'未检测到。安装 Claude Code 并使用一次可统计 token；订阅额度需用订阅账号登录',
  d_codex_ok:'已检测到 Codex 会话记录',d_codex_no_sessions:'已安装 Codex，暂无会话记录（用一次后出现）',d_codex_missing:'未检测到 Codex：安装 CLI 或 App 并使用一次生成会话记录',
+ src_antigravity:'Antigravity 额度',d_antigravity_ok:'已检测到 Antigravity，正在运行',d_antigravity_idle:'已安装 Antigravity，打开它后显示额度',d_antigravity_missing:'未检测到 Antigravity',
+ ag_off:'没在运行 · {0} 的数据',ag_off_none:'没在运行，打开 Antigravity 后显示额度',ag_unused:'未使用',ag_e_unreachable:'读不到额度，稍后重试',ag_e_no_quota:'没有额度数据',ag_e_http:'取不到额度（HTTP {0}）',ag_at:'{0} 的数据',
  d_local_ok:'已检测到：{0}',d_local_missing:'未检测到 Bionic / LM Studio 日志',d_gpu_ok:'已检测到 NVIDIA 显卡',d_gpu_missing:'未检测到 nvidia-smi（仅支持 N 卡）',
  how_install:'安装说明',new_badge:'新',data_dir:'数据目录',
  tip_popup:'弹窗模式：悬停展开\n点一下切到胶囊模式',tip_pill:'胶囊模式：只显示胶囊，方便拖动\n点一下切到弹窗模式',tip_today:'本地模型今日 token',
@@ -410,6 +422,8 @@ en:{setup_hint:'Click to set up',empty:'Nothing selected to show yet.',open_sett
  local_model:'Local model',src_claude:'Claude usage',src_codex:'Codex usage',src_local:'Local model speed & tokens',src_gpu:'GPU memory',
  d_claude_ok:'Claude Code login found',d_claude_logs_only:'Local Claude logs found (not logged in to Claude Code): token usage only. Subscription limits need the Claude Code CLI installed and logged in; the desktop app login doesn’t count',d_claude_logs_only_cli:'Claude Code installed but not logged in: token usage only. Log in to see subscription limits (the desktop app login doesn’t count)',d_claude_no_login:'Claude Code installed but not logged in (the desktop app login doesn’t count)',d_claude_missing:'Not found. Install and use Claude Code to count tokens; subscription limits also need a subscription login',
  d_codex_ok:'Codex sessions found',d_codex_no_sessions:'Codex installed, no sessions yet',d_codex_missing:'Codex not found: install the CLI or app and use it once to create session logs',
+ src_antigravity:'Antigravity usage',d_antigravity_ok:'Antigravity found and running',d_antigravity_idle:'Antigravity installed; open it to see usage',d_antigravity_missing:'Antigravity not found',
+ ag_off:'not running · data from {0}',ag_off_none:'not running; open Antigravity to see usage',ag_unused:'unused',ag_e_unreachable:'can’t read usage, retrying',ag_e_no_quota:'no usage data',ag_e_http:'can’t get usage (HTTP {0})',ag_at:'data from {0}',
  d_local_ok:'Found: {0}',d_local_missing:'No Bionic / LM Studio logs found',d_gpu_ok:'NVIDIA GPU found',d_gpu_missing:'nvidia-smi not found (NVIDIA only)',
  how_install:'How to install',new_badge:'new',data_dir:'Data folder',
  tip_popup:'Popup mode: expands on hover\nClick for pill mode',tip_pill:'Pill mode: stays compact for easy dragging\nClick for popup mode',tip_today:'Local model tokens today',
@@ -483,6 +497,34 @@ function tokenWeek(p,days){
     return '<g data-tip="'+esc(day+' · '+fmt(vals[i])+' token')+'"><rect x="'+(c-9)+'" y="'+(28-h)+'" width="18" height="'+h+'" rx="1" fill="var(--bar)"/>'+
       '<text x="'+c+'" y="40" text-anchor="middle" font-size="9" fill="var(--ink3)">'+esc(day.slice(5))+'</text></g>'}).join('');
 }
+// Antigravity：每组一行（现在是 Gemini、Claude · GPT），大数字是 5 小时剩余，下面是重置时间和本周剩余。
+// 胶囊 / 任务栏 / 托盘只放一个数：主窗口剩得最少的那组（和 Python 的 antigravity.pick 一样）
+const AG_DL='https://antigravity.google/download';
+const agReset=x=>!x.resets_at&&!x.reset_passed?t('ag_unused'):resetTxt(x);  // 满额的窗口接口不给重置时间
+const agLine=x=>(x.wkOnly?t('week_only')+' · ':'')+agReset(x.w)+(x.wk?' · '+t('weekly',remPct(x.wk)):'');
+const agLink=d=>d&&d.status==='missing'?' <a data-url="'+AG_DL+'">'+t('how_install')+'</a>':'';
+function agGroups(d){return ((d&&d.groups)||[]).map(g=>{let w=live(g.five_hour),wk=live(g.weekly);const wkOnly=!w&&!!wk;if(wkOnly){w=wk;wk=null}
+  return {key:g.key,name:g.name,w,wk,wkOnly}}).filter(x=>x.w)}
+function agStatus(d){if(!d)return'';if(!d.running)return d.ok?t('ag_off',ago(d.updated)):t('ag_off_none');
+  if(d.error)return (d.error.startsWith('http_')?t('ag_e_http',d.error.slice(5)):t('ag_e_'+d.error))+(d.ok&&d.updated?' · '+t('ag_at',ago(d.updated)):'');  // 出错时下面是上次读到的数
+  return d.ok?'':t('loading')}
+function antigravity(st){
+  const d=st.antigravity,gs=agGroups(d),box=$('aGs'),sEl=$('aS');sEl.textContent=agStatus(d);sEl.dataset.tip=sEl.scrollWidth>sEl.clientWidth?sEl.textContent:'';  // 放不下时悬停看全文
+  while(box.children.length<gs.length){const r=document.createElement('div');r.className='agg';  // 每组一份固定的元素，进度条才有过渡动画
+    r.innerHTML='<div class="top"><span class="gn"></span><span class="big">—</span></div><div class="tr"><i></i><s class="hide"></s></div><div class="mt"><span></span><span></span></div>';box.appendChild(r)}
+  [...box.children].forEach((r,i)=>{const x=gs[i];r.classList.toggle('hide',!x);if(!x)return;
+    const lv=level(x.w,st),V=r.querySelector('.big'),B=r.querySelector('.tr i'),P=r.querySelector('.tr s');
+    r.querySelector('.gn').textContent=x.name;V.innerHTML=remPct(x.w)+'<small>%</small>';V.className='big '+lv;B.style.width=x.w.used+'%';B.className=lv;
+    if(x.w.pace!=null){P.classList.remove('hide');P.style.left='calc('+x.w.pace+'% - 1px)'}else P.classList.add('hide');
+    r.querySelector('.mt span').textContent=agLine(x)});
+  let m=null;for(const x of gs)if(!m||x.w.used>m.w.used)m=x;
+  return m?{w:m.w,wk:m.wk,wkOnly:m.wkOnly,lv:level(m.w,st),txt:remPct(m.w)+'%',gs}:{w:null,wk:null,lv:'',txt:'—',gs}}
+// 别的额度快用完时，Antigravity 里还有余量的一组（Claude · GPT 优先：里面是同样的 Claude 模型）
+function agAlt(Q,st,skip){const q=Q.antigravity;if(!q)return null;let best=null;
+  for(const x of q.gs){if(x===skip||x.w.used>=st.warn||(x.wk&&x.wk.used>=st.warn))continue;
+    const c={label:'Antigravity '+x.name,left:remPct(x.w),pri:x.key==='claude_gpt'?1:0};
+    if(!best||c.pri>best.pri||(c.pri===best.pri&&c.left>best.left))best=c}
+  return best}
 // Codex 多账号：标题旁显示当前号，下面列出其他号；返回额度最充足的其他号（用来提示切号）
 function accounts(st){
   const d=st.codex||{},list=(d.accounts||[]).filter(e=>!e.anon),multi=list.length>1,box=$('xO');  // 认不出是谁的日志记录：不显示，也不能切过去
@@ -575,9 +617,9 @@ function prettyModel(m){if(!m)return t('local_model');return m.replace(/-(UD-)?(
 function updSetBtn(){const n=S&&(S.new||[]).length&&view!=='set';$('bSet').innerHTML=t(view==='set'?'back':'settings')+(n?'<span class="badge">'+t('new_badge')+'</span>':'')}
 function render(st){
   if(!st||!st.ts)return;S=st;applyUI(st.ui);
-  const en=st.enabled||{},alerts=[],keys=['claude','codex','local'];
+  const en=st.enabled||{},alerts=[],keys=['claude','codex','antigravity','local'];
   const on=keys.filter(k=>en[k]);
-  ['C','X','L'].forEach((c,i)=>{$('p'+c).classList.toggle('hide',!en[keys[i]]);$('s'+c).classList.toggle('hide',!en[keys[i]])});
+  ['C','X','A','L'].forEach((c,i)=>{$('p'+c).classList.toggle('hide',!en[keys[i]]);$('s'+c).classList.toggle('hide',!en[keys[i]])});
   $('pN').classList.toggle('hide',on.length>0);$('empty').classList.toggle('hide',on.length>0);
   renderSetup(st);
   const single=on.length===1,Q={};
@@ -586,15 +628,27 @@ function render(st){
     $(pp+'V').textContent=q.txt;$(pp+'D').className='dot '+(q.lv||(q.w?'ok':''));
     $(pp+'E').textContent=single&&q.w?(q.wk?t('weekly',remPct(q.wk))+' · ':'')+until(q.w.resets_at):'';
   }
+  if(en.antigravity){const q=Q.antigravity=antigravity(st);
+    $('paV').textContent=q.txt;$('paD').className='dot '+(q.lv||(q.w?'ok':''));
+    $('paE').textContent=single&&q.w?(q.wk?t('weekly',remPct(q.wk))+' · ':'')+(q.w.resets_at?until(q.w.resets_at):t('ag_unused')):''}
   if(en.claude)claudeLogin(st);
-  const alt=en.codex?accounts(st):null;switchBox(st);
+  const alt=en.codex?accounts(st):null,ag=agAlt(Q,st);switchBox(st);
   for(const k of ['claude','codex']){const q=Q[k];if(!q||!q.w)continue;const w=q.w,nm=NAMES[k],other=k==='claude'?'codex':'claude',o=Q[other];
     if(w.used>=st.danger){if(k==='codex'&&alt)alerts.push(['bad',t('a_switch',nm+(st.codex.account?' '+st.codex.account:''),alt.label,alt.left)]);
+      else if(ag)alerts.push(['bad',t('a_out_other',nm,ag.label,ag.left)]);
       else if(en.local)alerts.push(['bad',t('a_out_local',nm)]);
       else if(o&&o.w&&o.w.used<st.warn)alerts.push(['bad',t('a_out_other',nm,NAMES[other],remPct(o.w))]);
       else alerts.push(['bad',q.wkOnly?t('a_week',nm,remPct(w)):t('a_out',nm)])}
     else if(w.eta)alerts.push(['warn',t('a_fast',nm,hm(w.eta))]);
     if(q.wk&&q.wk.used>=st.danger)alerts.push(['bad',t('a_week',nm,remPct(q.wk))]);}
+  if(Q.antigravity)for(const x of Q.antigravity.gs){const w=x.w,nm='Antigravity '+x.name;  // Antigravity 的每一组
+    if(w.used>=st.danger){const o=agAlt(Q,st,x),cc=['claude','codex'].map(k=>Q[k]&&Q[k].w&&Q[k].w.used<st.warn?[NAMES[k],remPct(Q[k].w)]:null).find(Boolean);
+      if(o)alerts.push(['bad',t('a_out_other',nm,o.label,o.left)]);
+      else if(en.local)alerts.push(['bad',t('a_out_local',nm)]);
+      else if(cc)alerts.push(['bad',t('a_out_other',nm,cc[0],cc[1])]);
+      else alerts.push(['bad',x.wkOnly?t('a_week',nm,remPct(w)):t('a_out',nm)])}
+    else if(w.eta)alerts.push(['warn',t('a_fast',nm,hm(w.eta))]);
+    if(x.wk&&x.wk.used>=st.danger)alerts.push(['bad',t('a_week',nm,remPct(x.wk))])}
   if(en.local){const L=st.local||{};const gen=!!L.generating,sp=gen?(L.speed||0):0;const C=st.lmctl,cs=C&&C.state;
     const busy=cs==='loading'||cs==='unloading',up=C?cs==='loaded':L.loaded;
     $('lN').textContent=prettyModel(L.model);
@@ -703,8 +757,9 @@ function applyUI(u){if(!u)return;const b=document.body,prev=UI.display,k=JSON.st
   if(SETDATA){SETDATA.settings.display=u.want;renderSet()}}
 function stripItems(st,Q,alt){
   const en=st.enabled||{},items=[];
-  for(const [k,nm] of [['claude','Claude'],['codex','Codex']]){if(!en[k])continue;const q=Q[k]||{};
+  for(const [k,nm] of [['claude','Claude'],['codex','Codex'],['antigravity','Antigravity']]){if(!en[k])continue;const q=Q[k]||{};
     const it={k,n:nm,v:q.txt||'—',p:q.w?q.w.used:0,pace:q.w?q.w.pace:null,lv:q.lv||(q.w?'ok':''),w:q.w,wk:q.wk};
+    if(k==='antigravity')it.rn='AG';  // 环形下面只有 36px 宽
     if(k==='codex'&&swBusy){it.st=t('sw_switching');it.ind=true;it.lv='busy'}
     else if(k==='codex'&&alt&&(q.lv==='warn'||q.lv==='bad'))it.badge=true;  // 另一个身份还有余量：只提示，不自动切
     items.push(it)}
@@ -722,7 +777,7 @@ function kbar(it){if(it.ind)return '<span class="kbar ind"><i></i></span>';if(it
 function kval(it,unit){const c=it.off?'off':it.st!=null?'stt':(it.lv==='warn'||it.lv==='bad'?it.lv:'');
   return '<b class="'+c+'">'+esc(it.st!=null?it.st:it.v)+(unit&&it.local&&!it.off&&it.st==null&&it.v!=='—'?'<small>t/s</small>':'')+'</b>'}
 function kextra(it){if(it.local){const L=S.local||{};return '<span>'+esc(t('today_short',fmt(L.today)))+'</span><span>'+esc(prettyModel(L.model))+'</span>'}
-  if(!it.w)return '';return '<span>'+esc(resetTxt(it.w))+'</span>'+(it.wk?'<span>'+esc(t('weekly',remPct(it.wk)))+'</span>':'')}
+  if(!it.w)return '';return '<span>'+esc(it.k==='antigravity'?agReset(it.w):resetTxt(it.w))+'</span>'+(it.wk?'<span>'+esc(t('weekly',remPct(it.wk)))+'</span>':'')}
 function stripHTML(s,items){
   if(!items.length)return '<span class="kp"><span>'+esc(t('setup_hint'))+'</span></span>';
   const dot=it=>'<span class="dot '+(it.lv||'')+'"></span>',sw=it=>it.badge?'<span class="swp">⇄</span>':'',fl=it=>(FLASH[it.k]||0)>Date.now()?' flash':'';
@@ -731,13 +786,15 @@ function stripHTML(s,items){
     if(it.local)return '<span class="kr'+fl(it)+'" data-k="local"><b class="rv'+(it.st!=null?' stt':'')+'">'+esc(it.st!=null?it.st:it.off?'—':it.v)+'</b><small>'+esc(it.st!=null||it.off?it.n:'tok/s')+'</small></span>';
     const lv=it.ind?'busy':(it.lv==='warn'||it.lv==='bad'?it.lv:''),p=it.ind?100:it.p;
     return '<span class="kr'+fl(it)+'" data-k="'+it.k+'"><svg viewBox="0 0 24 24"><circle class="rt" cx="12" cy="12" r="10"/>'+(p>0?'<circle class="ra '+lv+'" cx="12" cy="12" r="10" stroke-dasharray="'+(p/100*62.83).toFixed(1)+' 62.83" transform="rotate(-90 12 12)"/>':'')+
-      '<text x="12" y="12.6" text-anchor="middle" dominant-baseline="middle">'+(it.w?remPct(it.w):'—')+'</text></svg><small>'+esc(it.n)+(it.badge?' ⇄':'')+'</small></span>'}).join('');
+      '<text x="12" y="12.6" text-anchor="middle" dominant-baseline="middle">'+(it.w?remPct(it.w):'—')+'</text></svg><small>'+esc(it.rn||it.n)+(it.badge?' ⇄':'')+'</small></span>'}).join('');
   const one=items.length===1?items[0]:null;
   return items.map(it=>'<span class="sm'+fl(it)+'" data-k="'+it.k+'"><span class="r1">'+dot(it)+'<span>'+esc(it.n)+'</span>'+sw(it)+kval(it,true)+'</span><span class="r2">'+(it.local&&!it.ind&&!it.off?kspark(it.spk):kbar(it))+'</span></span>').join('')
     +(one?'<span class="r3">'+kextra(one)+'</span>':'')}
 function stripTipText(items,alt){
   return items.map(it=>{
     if(it.local){const L=S.local||{};return prettyModel(L.model)+'  '+(it.st!=null?it.n+' '+it.st:it.off?t('not_loaded'):it.v+' tok/s · '+(L.generating?t('generating'):t('idle')))}
+    if(it.k==='antigravity'){const d=S.antigravity,gs=agGroups(d),s0=agStatus(d);  // 两组都列出来
+      return (gs.length?gs.map(x=>it.n+' · '+x.name+'  '+remPct(x.w)+'% · '+agLine(x)).join('\n'):it.n+'  —')+(s0?'\n'+s0:'')}
     let s=it.n+(it.k==='codex'&&S.codex&&S.codex.account?' · '+S.codex.account:'')+'  '+it.v;
     if(it.w)s+=' · '+resetTxt(it.w)+(it.wk?' · '+t('weekly',remPct(it.wk)):'');
     if(it.badge&&alt)s+='\n'+t(SW&&SW.enabled?'tip_alt_menu':'tip_alt',alt.label,alt.left);
@@ -763,7 +820,7 @@ window.trayOpen=async(k,force)=>{
   openK=k;if(k==='set'){openSettings();return}
   if(view==='set')showView('main');
   if(!open)await setOpen(true);focusSec(k)};
-function focusSec(k){const el=$({claude:'sC',codex:'sX',local:'sL'}[k]);if(!el||el.classList.contains('hide'))return;
+function focusSec(k){const el=$({claude:'sC',codex:'sX',antigravity:'sA',local:'sL'}[k]);if(!el||el.classList.contains('hide'))return;
   // 只在卡片自己能滚的时候滚它。不能用 scrollIntoView：窗口还没长大时它会把整页滚上去，卡片就跑到窗口外面了
   // 不再闪一下高亮那一节：半透明的底色一闪而过，看起来像是卡片顶上一块变白了
   const box=$('vMain');if(box.scrollHeight>box.clientHeight)box.scrollTop=Math.max(0,el.offsetTop-box.offsetTop-8)}
@@ -776,20 +833,20 @@ window.menuLocal=async(kind,key)=>{  // 右键菜单：选模型 / 要确认的�
   if(kind==='models'||ask){await window.trayOpen('local',true);lmShow(true);if(ask&&key){lmAsk=key;if(S)render(S)}return}
   runLocal(false,key)};
 document.addEventListener('contextmenu',e=>{e.preventDefault();hideTip();hideTbTip();api('context_menu')});
-const SRC=[['claude','src_claude'],['codex','src_codex'],['local','src_local'],['gpu','src_gpu']];
+const SRC=[['claude','src_claude'],['codex','src_codex'],['antigravity','src_antigravity'],['local','src_local'],['gpu','src_gpu']];
 const detected=d=>!!d&&(d.status==='ok'||d.status==='logs_only');
-function detText(k,d){d=d||{status:'missing'};if(k==='claude'&&d.status==='logs_only'&&d.cli)return t('d_claude_logs_only_cli');if(k==='local'&&d.status==='ok')return t('d_local_ok',(d.sources||[]).map(x=>x.name).join(' / '));return t('d_'+k+'_'+d.status)}
+function detText(k,d){d=d||{status:'missing'};if(k==='claude'&&d.status==='logs_only'&&d.cli)return t('d_claude_logs_only_cli');if(k==='antigravity'&&d.status==='ok'&&!d.running)return t('d_antigravity_idle');if(k==='local'&&d.status==='ok')return t('d_local_ok',(d.sources||[]).map(x=>x.name).join(' / '));return t('d_'+k+'_'+d.status)}
 const installLink=d=>d&&(d.status==='missing'||(d.status==='logs_only'&&!d.cli))?' <a data-url="'+CC_SETUP+'">'+t('how_install')+'</a>':'';
 const loginLink=d=>{if(!d||!(d.status==='no_login'||(d.status==='logs_only'&&d.cli)))return'';  // 装了 Claude Code 没登录：一键登录
   return S&&S.claude_login&&S.claude_login.state==='waiting'?' '+t('cl_waiting'):' <a data-act="claude_login">'+t('cl_link')+'</a>'};
 function renderSetup(st){
-  const det=st.detect||{},names=[['claude','Claude'],['codex','Codex'],['local',t('local_model')]],found=names.filter(([k])=>detected(det[k])).map(([,name])=>name);
+  const det=st.detect||{},names=[['claude','Claude'],['codex','Codex'],['antigravity','Antigravity'],['local',t('local_model')]],found=names.filter(([k])=>detected(det[k])).map(([,name])=>name);
   $('setupBanner').classList.toggle('hide',!firstRun||!found.length);$('setupText').textContent=t('setup_found',found.join(LANG==='zh'?'、':', '));  // 什么都没识别到时下面的空状态已经说明了，不再重复一行
   $('setupClose').setAttribute('aria-label',t('dismiss'));
-  if(['claude','codex','local'].some(k=>(st.enabled||{})[k]))return;
+  if(['claude','codex','antigravity','local'].some(k=>(st.enabled||{})[k]))return;
   $('emptyText').textContent=t(found.length?'empty':'empty_none');
   $('emptyNeeds').innerHTML=names.map(([k,name])=>{const d=det[k]||{status:'missing'};
-    return '<div class="rt"><b>'+esc(name)+'</b><p>'+esc(detText(k,d))+(k==='claude'?installLink(d)+loginLink(d):'')+(k==='local'&&!detected(d)?(LANG==='zh'?'。':'. ')+t('empty_local_need'):'')+'</p></div>'}).join('');
+    return '<div class="rt"><b>'+esc(name)+'</b><p>'+esc(detText(k,d))+(k==='claude'?installLink(d)+loginLink(d):k==='antigravity'?agLink(d):'')+(k==='local'&&!detected(d)?(LANG==='zh'?'。':'. ')+t('empty_local_need'):'')+'</p></div>'}).join('');
 }
 function finishSetup(){
   if(!firstRun)return;firstRun=false;$('setupBanner').classList.add('hide');api('finish_setup');requestAnimationFrame(fit);
@@ -806,7 +863,7 @@ $('emptyDetect').onclick=async()=>{if(detBusy)return;detBusy=true;
 function renderSet(){
   const D=SETDATA;if(!D)return;const st=D.settings,src=st.sources||{},det=D.detect||{},seen=new Set(st.seen||[]);
   $('srcRows').innerHTML=SRC.map(([k,lab])=>{const d=det[k]||{status:'missing'},ok=detected(d);
-    const link=k==='claude'?installLink(d)+loginLink(d):'';
+    const link=k==='claude'?installLink(d)+loginLink(d):k==='antigravity'?agLink(d):'';
     const nb=ok&&!src[k]&&!seen.has(k)?'<span class="badge">'+t('new_badge')+'</span>':'';
     return '<div class="row'+(src[k]?' on':'')+(k==='gpu'?' sub':'')+'" data-k="'+k+'"><span class="ck"></span><span class="rt"><b>'+t(lab)+'</b>'+nb+'<p class="'+(ok?'okt':'')+'">'+detText(k,d)+link+'</p></span></div>'}).join('');
   $('srcRows').querySelectorAll('.row').forEach(r=>r.onclick=e=>{if(e.target.dataset.act==='claude_login'){claudeLoginGo();return}if(e.target.dataset.url){api('open_url',e.target.dataset.url);return}

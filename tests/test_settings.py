@@ -29,7 +29,8 @@ class FirstRun(unittest.TestCase):
                                           "CODEX_HOME": str(self.codex), "APPDATA": str(self.root / "appdata")}),
                   patch.object(paths, "ROOT", str(self.root)),
                   patch.object(settings, "detect_local", return_value={"status": "missing", "sources": []}),
-                  patch.object(settings.P_gpu, "detect", return_value={"status": "missing"})):
+                  patch.object(settings.P_gpu, "detect", return_value={"status": "missing"}),
+                  patch.object(settings.P_antigravity, "detect", return_value={"status": "missing"})):
             p.start()
             self.addCleanup(p.stop)
 
@@ -53,7 +54,7 @@ class FirstRun(unittest.TestCase):
         self.claude_log()
         st = settings.Settings(str(self.data))
         self.assertTrue(st.first_run)
-        self.assertEqual(st.get("sources"), {"claude": True, "codex": False, "local": False, "gpu": False})
+        self.assertEqual(st.get("sources"), {"claude": True, "codex": False, "antigravity": False, "local": False, "gpu": False})
         self.assertEqual(st.get("seen"), ["claude"])
         self.assertFalse(settings.Settings(str(self.data)).first_run)
 
@@ -64,7 +65,13 @@ class FirstRun(unittest.TestCase):
         sessions.mkdir(parents=True)
         (sessions / "rollout-test.jsonl").write_text("{}\n", encoding="utf-8")
         st = settings.Settings(str(self.data))
-        self.assertEqual(st.get("sources"), {"claude": True, "codex": True, "local": False, "gpu": False})
+        self.assertEqual(st.get("sources"), {"claude": True, "codex": True, "antigravity": False, "local": False, "gpu": False})
+
+    def test_antigravity_is_checked_when_installed(self):
+        with patch.object(settings.P_antigravity, "detect", return_value={"status": "ok", "running": False}):
+            st = settings.Settings(str(self.data))
+        self.assertTrue(st.get("sources")["antigravity"])
+        self.assertEqual(st.get("seen"), ["antigravity"])
 
     def test_existing_choices_are_not_changed_or_redetected(self):
         self.claude_log()

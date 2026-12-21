@@ -7,7 +7,7 @@
 
 English | [中文](README.md) · [Download the latest version](https://github.com/Atetra2007/ai-usage-widget/releases/latest) · [Changelog](CHANGELOG.md)
 
-A Windows widget that shows your **Claude** and **Codex** usage limits, plus the generation speed and token usage of your **local LLM** (Bionic / LM Studio / Basalt). Float it on the desktop, put it on the taskbar, or keep it as tray icons only. It warns you before you run out and suggests where to go next, and you can switch between Codex accounts or workspaces by hand (without logging out and back in) and between the local models in LM Studio with one click.
+A Windows widget that shows your **Claude**, **Codex** and **Antigravity** usage limits, plus the generation speed and token usage of your **local LLM** (Bionic / LM Studio / Basalt). Float it on the desktop, put it on the taskbar, or keep it as tray icons only. It warns you before you run out and suggests where to go next, and you can switch between Codex accounts or workspaces by hand (without logging out and back in) and between the local models in LM Studio with one click.
 
 > **New in v1.2.5**: Basalt support: live speed read straight from its endpoints, and one-click start / stop of the server. [Full changelog](CHANGELOG.md)
 
@@ -21,9 +21,10 @@ A Windows widget that shows your **Claude** and **Codex** usage limits, plus the
 **Usage at a glance**
 
 - **Claude / Codex limits**: how much of the 5-hour and weekly limits is left, reset countdown, tokens today and in total. Each bar shows what you've used, and a thin tick marks where you'd be at an even pace — past it means you're burning fast, with a forecast of when you'll run out.
+- **Antigravity limits**: the Gemini group and the Claude · GPT group, each with how much of its 5-hour and weekly limits is left and the reset countdown (no token counts). Updated every minute while Antigravity is open; when it's closed, the last reading is shown. The pill, taskbar and tray show the group with less left; hover to see both.
 - **Multiple Codex accounts**: if you switch between Codex accounts on one PC, each account's limits are tracked separately (the signed-in account on top, the others listed below), and it suggests switching when another account has room.
 - **Local model**: live speed while generating (zero when idle), a 90-second speed chart, MTP acceptance, VRAM, tokens today and in total.
-- **Smart alerts**: when a limit is almost out, it suggests your local model or the other service if it has room.
+- **Smart alerts**: when a limit is almost out, it suggests your local model or the other service if it has room; Antigravity comes first when it has room (its Claude · GPT group has the same Claude models).
 
 **Where it lives and how it looks**
 
@@ -60,6 +61,7 @@ Requirements: Windows 11 (Windows 10 works but transparency may look different) 
 | Claude limits | Install [Claude Code](https://docs.claude.com/en/docs/claude-code/setup) and log in once with your Pro / Max subscription. The widget reads its login to query usage; you don't need to keep using Claude Code. |
 | Claude tokens today | Reads local Claude Code session logs. API key / proxy users without a subscription login can see tokens today, the total and a seven-day chart, with no subscription limits shown. Chats that leave no local logs, such as claude.ai, are not counted in tokens; subscription limit percentages are shared across clients. |
 | Codex | Local session logs from Codex (CLI or app) are enough to count tokens, including for API key / proxy users; limits show "no data" when unavailable. For subscription users, the widget also queries live usage with their login by default (turn off "Live Codex usage" in settings). Weekly-only plans are shown as a weekly limit. |
+| Antigravity | Install [Antigravity](https://antigravity.google/download) and sign in. The widget asks Antigravity's own background service on your PC, read-only (no internet, no extra sign-in), so it only updates while Antigravity is open; when it's closed, the last reading is shown (kept for 7 days). Limits only, no token counts. |
 | Local model | Run a GGUF model with [LM Studio Bionic](https://lmstudio.ai) or LM Studio. Other llama.cpp servers: add their log folder to `local_log_dirs` in `settings.json`. |
 | Basalt | An installed, running Basalt inference server (default `127.0.0.1:8080`, installed in `D:\AI\Basalt`; otherwise set `basalt_url` and `basalt_dir` in `settings.json`). When it's detected, live state comes from its `/health` and `/slots`, tokens are counted from its service log, and every model configured with `dual.ps1` is listed; "Load" switches to it (`/v1/load`) and "Unload" only unloads the model (`/v1/unload`), leaving the server running. If the server is off, "Load" first runs its bundled `scripts\dual.ps1 start` (`start.ps1` on older installs). |
 | Switching local models | LM Studio (Bionic runs on its engine too). The widget lists, loads and unloads models through LM Studio's local endpoint (`127.0.0.1:1234`) and its bundled `lms` command, and starts the server if it's off. Models load with the settings saved for them in LM Studio. |
@@ -105,10 +107,11 @@ The percentages show how much is **left**, turning yellow below 30% and red belo
 - The Codex usage query only reads login tokens. It never refreshes or rewrites `auth.json` or any switcher file (only with "Manual Codex account switching" on does the widget renew the tokens of saved identities in `codex_vault` that aren't in use, sending requests only to `auth.openai.com`), and tokens are never written to the widget's data (`codex_accounts.json` only keeps account emails and usage). Turn off "Live Codex usage" in settings to use local session logs only, or set `codex_other_accounts` to `false` in `settings.json` to skip switcher accounts.
 - The widget only rewrites `auth.json` when "Manual Codex account switching" is on and you click a button. Saved logins are encrypted with Windows DPAPI in `codex_vault` in the data folder and tied to your Windows user: a copied file can't be opened elsewhere, but programs running as you can decrypt it. The active `auth.json` is still Codex's own plaintext file. Tokens only ever go to OpenAI and never appear in `/status.json`. Switching only saves you from logging in again: follow OpenAI's terms, and don't use it to get around usage limits or to share accounts.
 - Claude and Codex usage come from **undocumented endpoints** used by their official clients; they may change or stop working.
+- Antigravity usage only comes from Antigravity's own background service on `127.0.0.1` (its port and check code are read from the file it writes in `~/.gemini/antigravity/daemon`): no internet, no Google login tokens, and the check code is never written to the widget's data (`antigravity_last.json` only keeps percentages and reset times). This is also an **undocumented endpoint** and may stop working after an Antigravity update.
 - When the access token expires, the widget refreshes it the way Claude Code does and writes it back to `~/.claude/.credentials.json` (backed up to `.credentials.json.bak` first). Rarely, refreshing at the same moment as Claude Code may require logging in again. You can turn this off in settings; you'll then be asked to run `claude` once when the token expires.
 - Exact live token speed needs llama.cpp's `/slots` endpoint. Bionic's built-in server requires a key, so while generating the widget shows the average of recent replies (marked "est.") and updates with the real speed when each reply finishes.
 - Listing, loading and unloading local models only talks to LM Studio or Basalt on your PC (endpoints on `127.0.0.1`, the `lms` command, Basalt's bundled start script), never the internet.
-- Not affiliated with Anthropic, OpenAI or LM Studio.
+- Not affiliated with Anthropic, OpenAI, Google or LM Studio.
 
 ## Where data lives
 

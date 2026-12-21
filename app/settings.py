@@ -6,6 +6,7 @@ import sys
 import threading
 
 import paths
+from providers import antigravity as P_antigravity
 from providers import basalt as P_basalt
 from providers import claude as P_claude
 from providers import codex as P_codex
@@ -13,7 +14,7 @@ from providers import gpu as P_gpu
 from providers import local as P_local
 from providers.common import NO_WINDOW
 
-SOURCES = ("claude", "codex", "local", "gpu")
+SOURCES = ("claude", "codex", "antigravity", "local", "gpu")
 STYLES = ("smoke", "frost", "clear", "acrylic")
 DISPLAYS = ("desktop", "taskbar", "tray")
 TB_STYLES = ("stack", "row", "ring")
@@ -177,6 +178,7 @@ def detect_local(settings_data=None):
 def detect_all(settings_data=None):
     out = {}
     for name, fn in (("claude", lambda: P_claude.detect()), ("codex", lambda: P_codex.detect()),
+                     ("antigravity", lambda: P_antigravity.detect()),
                      ("local", lambda: detect_local(settings_data)), ("gpu", lambda: P_gpu.detect())):
         try:
             out[name] = fn()

@@ -16,7 +16,8 @@ from ctypes import wintypes
 import taskbar
 from providers.claude import needs_login
 
-KEYS = ("claude", "codex", "local")   # 图标 uID 依次是 1、2、3（Windows 按 exe 路径 + uID 记住用户把哪个拖到了任务栏上）
+KEYS = ("claude", "codex", "local", "antigravity")   # 图标 uID 依次是 1、2、3、4（Windows 按 exe 路径 + uID 记住用户把哪个拖到了任务栏上，
+                                                    # 所以新来源只能加在最后）
 WM_APP = 0x8000
 WM_TRAY, WM_MENU, WM_NOTE = WM_APP + 1, WM_APP + 2, WM_APP + 3
 WM_TIMER, WM_DESTROY, WM_CLOSE, WM_CONTEXTMENU = 0x0113, 0x0002, 0x0010, 0x007B
@@ -36,7 +37,9 @@ T = {
            "m_local": "本地模型 · {0}", "m_loaded": "已加载 {0}", "m_pick": "切换模型", "m_load_pick": "加载模型", "m_pick_card": "选择模型…",
            "m_unload": "卸载", "m_unload_all": "全部卸载", "m_refresh": "刷新", "m_settings": "设置…", "m_display": "显示位置",
            "d_desktop": "桌面", "d_taskbar": "任务栏", "d_tray": "托盘", "m_quit": "退出",
-           "m_claude_login": "登录 Claude Code…", "m_claude_wait": "Claude Code · 等待浏览器授权…"},
+           "m_claude_login": "登录 Claude Code…", "m_claude_wait": "Claude Code · 等待浏览器授权…",
+           "unused": "未使用", "ag_off": "没在运行 · {0} 的数据", "ag_off_none": "没在运行，打开 Antigravity 后显示额度",
+           "ag_stale": "取不到最新额度 · {0} 的数据"},
     "en": {"reset_in": "resets in {0}", "window_reset": "window reset", "weekly": "week {0}%", "week_only": "weekly limit", "m": "{0}m",
            "wk": ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], "no_data": "no data", "fast": "burning fast, out by {0}",
            "alt": "{0} has {1}% left", "other": "Other account", "local": "Local model", "generating": "generating", "idle": "idle",
@@ -46,7 +49,9 @@ T = {
            "m_local": "Local model · {0}", "m_loaded": "{0} loaded", "m_pick": "Switch model", "m_load_pick": "Load model", "m_pick_card": "Choose model…",
            "m_unload": "Unload", "m_unload_all": "Unload all", "m_refresh": "Refresh", "m_settings": "Settings…",
            "m_display": "Show on", "d_desktop": "Desktop", "d_taskbar": "Taskbar", "d_tray": "Tray", "m_quit": "Quit",
-           "m_claude_login": "Log in to Claude Code…", "m_claude_wait": "Claude Code · waiting for browser sign-in…"},
+           "m_claude_login": "Log in to Claude Code…", "m_claude_wait": "Claude Code · waiting for browser sign-in…",
+           "unused": "unused", "ag_off": "not running · data from {0}", "ag_off_none": "not running; open Antigravity to see usage",
+           "ag_stale": "can't get the latest usage · data from {0}"},
 }
 
 HWND, HICON, HMENU = wintypes.HWND, wintypes.HICON, wintypes.HMENU
@@ -176,27 +181,56 @@ def best_other(d, st):
     return best
 
 
+def reset_text(w, L):
+    if w.get("reset_passed"):
+        return L["window_reset"]
+    if not w.get("resets_at"):
+        return L["unused"]  # Antigravity 满额的窗口没有重置时间
+    return L["reset_in"].format(until(w["resets_at"], L))
+
+
+def clock(ts):
+    """今天的只写时间，更早的带上日期（和网页里的 ago 一样）。"""
+    d = time.localtime(ts)
+    return time.strftime("%H:%M" if time.strftime("%Y%m%d", d) == time.strftime("%Y%m%d") else "%m-%d %H:%M", d)
+
+
+NAMES = {"claude": "Claude", "codex": "Codex", "antigravity": "Antigravity"}
+
+
 def quota_item(key, st, L):
     d = st.get(key) or {}
     w, wk = d.get("five_hour"), d.get("weekly")
     wk_only = not w and bool(wk)
     if wk_only:
         w, wk = wk, None
-    head = ("Claude" if key == "claude" else "Codex") + (f" · {d['account']}" if key == "codex" and d.get("account") else "")
+    sub = d.get("account") if key == "codex" else d.get("group") if key == "antigravity" else None
+    head = NAMES[key] + (f" · {sub}" if sub else "")
+    off = None
+    if key == "antigravity" and not d.get("running"):
+        off = L["ag_off"].format(clock(d["updated"])) if d.get("updated") and w else L["ag_off_none"]
+    elif key == "antigravity" and d.get("error") and d.get("updated") and w:
+        off = L["ag_stale"].format(clock(d["updated"]))  # 开着但这次没取到：下面是上次的数
     if not w:
-        return {"kind": "ring", "pct": None, "lv": "", "tip": head + "\n" + L["no_data"]}
+        return {"kind": "ring", "pct": None, "lv": "", "tip": head + "\n" + (off or L["no_data"])}
     if not w.get("reset_passed") and w.get("resets_at") and w["resets_at"] <= time.time():
         w = {**w, "used": 0.0, "reset_passed": True, "eta": None, "ahead": False}  # 数据还没刷新，窗口已经过了重置时间
     pct, lv = left_pct(w), level(w, st)  # 数字是剩余；圆环和以前一样按已用画（arc）
     lines = [f"{head}  {pct}%",
-             (L["week_only"] + " · " if wk_only else "") + (L["window_reset"] if w.get("reset_passed") else
-                                                            L["reset_in"].format(until(w["resets_at"], L)))
+             (L["week_only"] + " · " if wk_only else "") + reset_text(w, L)
              + (" · " + L["weekly"].format(left_pct(wk)) if wk else "")]
     if w.get("eta") and lv != "bad":
         lines.append(L["fast"].format(time.strftime("%H:%M", time.localtime(w["eta"]))))
     alt = best_other(d, st) if key == "codex" and lv in ("warn", "bad") else None
     if alt:
         lines.append(L["alt"].format(*alt))
+    if key == "antigravity":  # 其他组只写剩余（提示最多 127 个字）
+        for i, g in enumerate(d.get("groups") or []):
+            gw = g.get("five_hour") or g.get("weekly")
+            if i != d.get("main") and gw:
+                lines.append(f"{g.get('name')}  {left_pct(gw)}%")
+        if off:
+            lines.append(off)
     return {"kind": "ring", "pct": pct, "arc": round(w["used"]), "lv": lv, "tip": "\n".join(lines)}
 
 
