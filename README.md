@@ -9,7 +9,7 @@
 
 一个 Windows 小组件，实时显示 **Claude**、**Codex**、**Antigravity** 的剩余额度，以及**本地大模型**（Bionic / LM Studio / Basalt）的生成速度和 token 用量。可以浮在桌面上、嵌在任务栏里，或者只放托盘图标；额度快用完时提醒你换个工具，还能在几个 Codex 账号或空间之间手动切换（不用退出再登录），在 LM Studio 里的几个本地模型之间一键切换。
 
-> **v1.2.5 新增**：支持 Basalt 本地推理服务，直接读它的接口显示实时速度，一键启动 / 停止服务。[全部更新日志](CHANGELOG.md)
+> **v1.2.6 新增**：Antigravity 额度和 token（Gemini、Claude · GPT 两组），一键登录 Claude Code，Codex 满额估算（`≈token/$`），Basalt 多个模型一键切换。[全部更新日志](CHANGELOG.md)
 
 ![桌面模式：三种样式的胶囊和展开的卡片](docs/preview_zh.png)
 
@@ -21,8 +21,8 @@
 **看用量**
 
 - **Claude / Codex 额度**：5 小时窗口和每周额度还剩多少、重置倒计时、今日和累计 token。进度条表示已经用掉的部分，上面的细竖线表示按时间均匀消耗应在的位置，越过它说明用快了，还会预测什么时候用完。
-- **Antigravity 额度**：Gemini 一组、Claude · GPT 一组，各自的 5 小时和每周额度还剩多少、重置倒计时（不统计 token）。Antigravity 开着时每分钟更新，关掉后显示最后一次读到的数据。胶囊、任务栏和托盘上显示剩得少的那组，悬停看两组。
-- **Codex 多账号**：在一台电脑上切换几个 Codex 账号时，每个号的额度分开显示（当前登录的号在上面，其他号列在下面），快用完时提示切到还有余量的号。
+- **Antigravity 额度**：Gemini 一组、Claude · GPT 一组，各自的 5 小时和每周额度还剩多少、重置倒计时，同时只读本机会话数据库按组统计今日和累计 token。Antigravity 开着时每分钟更新，关掉后显示最后一次读到的数据。胶囊、任务栏和托盘上优先显示 Gemini 组，悬停看两组。
+- **Codex 多账号**：在一台电脑上切换几个 Codex 账号时，每个号的额度分开显示（当前登录的号在上面，其他号列在下面），快用完时提示切到还有余量的号。切号列表展开后的 `5h` / `周` 行会显示满额估算（`≈token/$`，悬停看依据和官方 API 折算说明，设置里可开关）。
 - **本地模型**：生成时显示速度、空闲时归零，最近 90 秒速度曲线，MTP 接受率，显存占用，今日和累计 token。
 - **智能提醒**：快用完时，有本地模型就提示「简单任务交给本地」，同时有 Claude 和 Codex 就提示另一个还剩多少；Antigravity 里还有余量时优先提示它（Claude · GPT 那组有同样的 Claude 模型）。
 
@@ -60,8 +60,8 @@
 |---|---|
 | Claude 额度 | 安装 [Claude Code](https://docs.claude.com/en/docs/claude-code/setup)，用订阅账号（Pro / Max）登录一次。小组件读取它的登录凭证查询额度，之后不用 Claude Code 也行。 |
 | Claude 今日 token | 读取 Claude Code 的本机会话日志；API key / 中转站用户没有订阅登录时也能显示今日、累计 token 和七天柱状图，此时不显示订阅额度。网页版等不在本机留日志的聊天不计入 token；订阅额度百分比是所有入口共用的。 |
-| Codex | 用 Codex（CLI 或 App）生成本机会话日志即可统计 token，API key / 中转站用户也可用；没有订阅额度时显示「暂无数据」。订阅用户默认还会用登录信息查询实时额度（设置里「Codex 实时额度」可以关掉），只有每周额度的套餐显示为「每周额度」。 |
-| Antigravity | 装好 [Antigravity](https://antigravity.google/download) 并登录。小组件只读地问本机上 Antigravity 自己的后台服务（不联网、不用另外登录），所以只有 Antigravity 开着时才更新，关掉后显示最后一次的数据（保留 7 天）。只显示额度，不统计 token。 |
+| Codex | 用 Codex（CLI 或 App）生成本机会话日志即可统计 token，API key / 中转站用户也可用；没有订阅额度时显示「暂无数据」。订阅用户默认还会用登录信息查询实时额度（设置里「Codex 实时额度」可以关掉），并从本机会话日志自动估算 5h / 周满额（`≈token/$`，设置里可关闭）；只有每周额度的套餐显示为「每周额度」。 |
+| Antigravity | 装好 [Antigravity](https://antigravity.google/download) 并登录。小组件只读地问本机上 Antigravity 自己的后台服务（不联网、不用另外登录），所以只有 Antigravity 开着时才更新，关掉后显示最后一次的数据（保留 7 天）；同时只读本机会话数据库按组统计今日和累计 token（同样不联网、不读登录令牌）。 |
 | 本地模型 | 用 [LM Studio Bionic](https://lmstudio.ai) 或 LM Studio 跑 GGUF 模型。其他 llama.cpp 服务器可在 `settings.json` 的 `local_log_dirs` 里加日志目录。 |
 | Basalt | 装好并在跑的 Basalt 推理服务（默认 `127.0.0.1:8080`，安装在 `D:\AI\Basalt`；不一样的话改 `settings.json` 里的 `basalt_url` 和 `basalt_dir`）。检测到它就用它的 `/health`、`/slots` 读实时状态，从它的服务日志统计 token；`dual.ps1` 配了几个模型时全部列出来，点「加载」就切换过去（`/v1/load`）；「卸载」只卸模型（`/v1/unload`），服务继续开着；服务没开时「加载」会先运行它自带的 `scripts\dual.ps1 start`（旧安装是 `start.ps1`）。 |
 | 切换本地模型 | LM Studio（Bionic 用的也是它的引擎）。小组件通过 LM Studio 本机的接口（`127.0.0.1:1234`）和它自带的 `lms` 命令列出、加载、卸载模型，服务没开时会自动启动。加载时用 LM Studio 里给每个模型保存的设置。 |
@@ -90,7 +90,7 @@
 
 账号换了、某个号不再用：在设置里点开「已保存的账号」，在那个号后面点「删除」，再确认一次。正在用的号不能删，先切到别的号。删掉的登录信息会先放进 `codex_vault\backups`，删错了可以按下面「切号后 Codex 要求重新登录」里的办法恢复。
 
-列表显示的百分比是**剩余**额度，剩不到 30% 变黄，剩不到 10% 变红（阈值可在 `settings.json` 改，`warn_percent` / `danger_percent` 按已用算）。没登录的身份约 10 分钟查一次额度。保存着、没在用的身份，访问令牌还剩不到 2 天时小组件会自动换新（开机时和平时都会检查），切过去就不会显示「登录已过期」；设置 → 已保存的账号 → 「刷新全部令牌」可以立刻全部换新。正在用的号由 Codex 自己刷新，小组件不碰。别的切换工具里也存着同一个号、或 Cockpit Tools 开着时不换，免得抢同一份 refresh token。
+列表显示的百分比是**剩余**额度，剩不到 30% 变黄，剩不到 10% 变红（阈值可在 `settings.json` 改，`warn_percent` / `danger_percent` 按已用算）。点开账号行展开详情时，`5h` / `周` 倒计时后会显示满额估算（`≈token/$`），悬停主卡倒计时行、账号行或详情行可看估算依据和误差范围。没登录的身份约 10 分钟查一次额度。保存着、没在用的身份，访问令牌还剩不到 2 天时小组件会自动换新（开机时和平时都会检查），切过去就不会显示「登录已过期」；设置 → 已保存的账号 → 「刷新全部令牌」可以立刻全部换新。正在用的号由 Codex 自己刷新，小组件不碰。别的切换工具里也存着同一个号、或 Cockpit Tools 开着时不换，免得抢同一份 refresh token。
 
 > 不要在 Codex 里点「退出登录」，那会吊销令牌，这个身份就得重新登录。切号只是省去重新登录，请遵守 OpenAI 的条款，不要用它规避用量限制或与他人共用账号；是否合规由你自己负责。
 
@@ -114,10 +114,11 @@
 ## 隐私与说明
 
 - **所有数据都在你的电脑上。** 网络请求只有两个：向 Anthropic 查询 Claude 额度（`api.anthropic.com`），向 OpenAI 查询 Codex 额度（`chatgpt.com`，Codex 的 `/status` 用的同一个接口）。打开「Codex 手动切号」后，还会向 `chatgpt.com` 查一下空间名（Codex 桌面版用的同一个接口，每个身份大约一天一次）。没有任何统计上报。
-- Codex 额度查询只读取登录令牌，不会刷新或改写 `auth.json` 和切换工具里的任何文件（只有打开「Codex 手动切号」时，小组件会给 `codex_vault` 里保存着、没在用的身份换新令牌，请求只发给 `auth.openai.com`），令牌也不会写进小组件的数据文件（`codex_accounts.json` 只存账号邮箱和额度）。不想联网查询可以在设置里关掉「Codex 实时额度」，只读本机会话日志；不想读取切换工具里的账号，把 `settings.json` 的 `codex_other_accounts` 设为 `false`。
+- Codex 额度查询只读取登录令牌，不会刷新或改写 `auth.json` 和切换工具里的任何文件（只有打开「Codex 手动切号」时，小组件会给 `codex_vault` 里保存着、没在用的身份换新令牌，请求只发给 `auth.openai.com`），令牌也不会写进小组件的数据文件（`codex_accounts.json` 只存账号邮箱和额度，`codex_windows.json` 只存窗口 token 统计和归属哈希，不存邮箱和令牌）。不想联网查询可以在设置里关掉「Codex 实时额度」，只读本机会话日志；不想读取切换工具里的账号，把 `settings.json` 的 `codex_other_accounts` 设为 `false`。
+- Codex 满额估算（设置里的「Codex 满额估算（token / 美元）」，或 `settings.json` 的 `codex_dollar`）只读本机会话日志并按官方 API 价折算；可在 `settings.json` 用 `codex_prices` 覆盖或补充单价、用 `codex_fast_multiplier` 调整 Fast 档倍率。**局限**：网页版、云端任务或其他电脑的用量不在本机留日志，会让对应窗口的满额被估低；美元数值是按 API 价折算的等价算力，不是实际花费。
 - 只有打开「Codex 手动切号」并点按钮时，小组件才会改写 `auth.json`。保存的登录信息用 Windows DPAPI 加密放在数据目录的 `codex_vault`，绑定当前 Windows 用户：文件被拷走也解不开，但以你的身份运行的程序可以解密。正在使用的 `auth.json` 仍是 Codex 自己的明文文件。令牌不会上传到除 OpenAI 以外的地方，也不会出现在 `/status.json` 里。切号只是省去重新登录，请遵守 OpenAI 的条款，不要用它规避用量限制或与他人共用账号。
 - Claude 和 Codex 的额度接口都是官方客户端内部使用的**非公开接口**，随时可能变化或失效。
-- Antigravity 的额度只问本机 `127.0.0.1` 上 Antigravity 自己的后台服务（端口和校验码从它写在 `~/.gemini/antigravity/daemon` 里的文件读），不联网，不读 Google 登录令牌，校验码也不写进小组件的数据文件（`antigravity_last.json` 只存百分比和重置时间）。这同样是**非公开接口**，Antigravity 更新后可能失效。
+- Antigravity 的额度只问本机 `127.0.0.1` 上 Antigravity 自己的后台服务（端口和校验码从它写在 `~/.gemini/antigravity/daemon` 里的文件读），token 用量只读本机 Antigravity 会话数据库，不联网，不读 Google 登录令牌，校验码也不写进小组件的数据文件（`antigravity_last.json` 只存百分比、重置时间和模型到分组的映射）。这同样是**非公开接口**，Antigravity 更新后可能失效。
 - 访问令牌过期时，小组件默认按 Claude Code 的方式刷新并写回 `~/.claude/.credentials.json`（写前会备份为 `.credentials.json.bak`）。极少数情况下和 Claude Code 同时刷新可能需要重新登录一次；不想要可以在设置里关掉，关掉后令牌过期时会提示你运行一次 `claude`。
 - 本地模型的逐字实时速度需要读取 llama.cpp 的 `/slots` 接口；Bionic 的内置服务器需要密钥，读不到时生成中显示的是最近几次的平均速度（标注「估算」），每条回复结束后用真实速度更新。
 - 本地模型的列表、加载和卸载只和本机的 LM Studio 或 Basalt 打交道（`127.0.0.1` 上的接口、`lms` 命令、Basalt 自带的启动脚本），不联网。
@@ -125,7 +126,7 @@
 
 ## 数据位置
 
-- exe 版：`%LOCALAPPDATA%\AIUsageWidget`（设置 `settings.json`、窗口位置、每日用量历史、日志；切号保存的加密登录信息在 `codex_vault`；记下的本地模型列表和上次用的模型在 `lmctl.json`）。在 exe 旁边放一个空的 `portable.txt` 就改为便携模式，数据存在 exe 旁的 `data\`。
+- exe 版：`%LOCALAPPDATA%\AIUsageWidget`（设置 `settings.json`、窗口位置、每日用量历史、日志；`codex_windows.json` 存近 60 天 Codex 窗口统计，不含邮箱和令牌；切号保存的加密登录信息在 `codex_vault`；记下的本地模型列表和上次用的模型在 `lmctl.json`）。在 exe 旁边放一个空的 `portable.txt` 就改为便携模式，数据存在 exe 旁的 `data\`。
 - 源码版：仓库里的 `data\`（已在 .gitignore 里）。
 - 本机 JSON 接口：`http://127.0.0.1:8765/status.json`（`settings.json` 里 `http_lan: true` 可让局域网设备访问）。
 
