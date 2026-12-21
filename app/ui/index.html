@@ -498,13 +498,13 @@ function tokenWeek(p,days){
       '<text x="'+c+'" y="40" text-anchor="middle" font-size="9" fill="var(--ink3)">'+esc(day.slice(5))+'</text></g>'}).join('');
 }
 // Antigravity：每组一行（现在是 Gemini、Claude · GPT），大数字是 5 小时剩余，下面是重置时间和本周剩余。
-// 胶囊 / 任务栏 / 托盘只放一个数：主窗口剩得最少的那组（和 Python 的 antigravity.pick 一样）
+// 胶囊 / 任务栏 / 托盘只放一个数：优先显示 Gemini 组（和 Python 的 antigravity.pick 一样）
 const AG_DL='https://antigravity.google/download';
 const agReset=x=>!x.resets_at&&!x.reset_passed?t('ag_unused'):resetTxt(x);  // 满额的窗口接口不给重置时间
 const agLine=x=>(x.wkOnly?t('week_only')+' · ':'')+agReset(x.w)+(x.wk?' · '+t('weekly',remPct(x.wk)):'');
 const agLink=d=>d&&d.status==='missing'?' <a data-url="'+AG_DL+'">'+t('how_install')+'</a>':'';
 function agGroups(d){return ((d&&d.groups)||[]).map(g=>{let w=live(g.five_hour),wk=live(g.weekly);const wkOnly=!w&&!!wk;if(wkOnly){w=wk;wk=null}
-  return {key:g.key,name:g.name,w,wk,wkOnly}}).filter(x=>x.w)}
+  return {key:g.key,name:g.name,w,wk,wkOnly,today:g.today,total:g.total}}).filter(x=>x.w)}
 function agStatus(d){if(!d)return'';if(!d.running)return d.ok?t('ag_off',ago(d.updated)):t('ag_off_none');
   if(d.error)return (d.error.startsWith('http_')?t('ag_e_http',d.error.slice(5)):t('ag_e_'+d.error))+(d.ok&&d.updated?' · '+t('ag_at',ago(d.updated)):'');  // 出错时下面是上次读到的数
   return d.ok?'':t('loading')}
@@ -513,11 +513,12 @@ function antigravity(st){
   while(box.children.length<gs.length){const r=document.createElement('div');r.className='agg';  // 每组一份固定的元素，进度条才有过渡动画
     r.innerHTML='<div class="top"><span class="gn"></span><span class="big">—</span></div><div class="tr"><i></i><s class="hide"></s></div><div class="mt"><span></span><span></span></div>';box.appendChild(r)}
   [...box.children].forEach((r,i)=>{const x=gs[i];r.classList.toggle('hide',!x);if(!x)return;
-    const lv=level(x.w,st),V=r.querySelector('.big'),B=r.querySelector('.tr i'),P=r.querySelector('.tr s');
+    const lv=level(x.w,st),V=r.querySelector('.big'),B=r.querySelector('.tr i'),P=r.querySelector('.tr s'),ms=r.querySelectorAll('.mt span');
     r.querySelector('.gn').textContent=x.name;V.innerHTML=remPct(x.w)+'<small>%</small>';V.className='big '+lv;B.style.width=x.w.used+'%';B.className=lv;
     if(x.w.pace!=null){P.classList.remove('hide');P.style.left='calc('+x.w.pace+'% - 1px)'}else P.classList.add('hide');
-    r.querySelector('.mt span').textContent=agLine(x)});
-  let m=null;for(const x of gs)if(!m||x.w.used>m.w.used)m=x;
+    ms[0].textContent=agLine(x);
+    ms[1].textContent=x.today!=null||x.total!=null?t('today_total',fmt(x.today),fmt(x.total)):''});
+  const m=gs.find(x=>x.key==='gemini')||gs[0]||null;
   return m?{w:m.w,wk:m.wk,wkOnly:m.wkOnly,lv:level(m.w,st),txt:remPct(m.w)+'%',gs}:{w:null,wk:null,lv:'',txt:'—',gs}}
 // 别的额度快用完时，Antigravity 里还有余量的一组（Claude · GPT 优先：里面是同样的 Claude 模型）
 function agAlt(Q,st,skip){const q=Q.antigravity;if(!q)return null;let best=null;

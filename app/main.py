@@ -87,7 +87,7 @@ class Engine:
         self.switch = P_switch.CodexSwitcher(P_codex.codex_home(), os.path.join(DATA, "codex_vault"),
                                              on_error=lambda: log_error("codex switch: carry projects"))
         self.codex = P_codex.CodexCollector(P_codex.default_dir(), self.cache, self.history, DATA, self._codex_opts)
-        self.antigravity = P_antigravity.AntigravityCollector(DATA)  # 只读本机正在运行的 Antigravity 服务
+        self.antigravity = P_antigravity.AntigravityCollector(DATA, cache=self.cache, history=self.history)  # 只读本机 Antigravity 服务与本地会话用量
         self._local_dirs = None
         self._local_key = None
         self._mode_at = 0
@@ -150,6 +150,8 @@ class Engine:
             self.codex.scan()
         if self.on("claude"):
             self.claude.scan_tokens()
+        if self.on("antigravity"):
+            self.antigravity.scan_tokens()
         self.cache.save()
 
     def _codex_opts(self):

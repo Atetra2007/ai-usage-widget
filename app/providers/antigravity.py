@@ -1,16 +1,20 @@
-"""Antigravity：额度来自本机正在运行的 Antigravity（Google）后台服务。
-只读地问 127.0.0.1，不联网、不碰 Google 登录令牌，也不用另外登录；Antigravity 关着时显示最后一次读到的数据。
-接口没有公开（在 Antigravity 2.41 上核对过）：~/.gemini/antigravity/daemon/hub_<端口>.json 记着服务的进程号、端口和校验码，
+"""Antigravity：额度来自本机正在运行的 Antigravity（Google）后台服务；token 用量来自本地会话数据库。
+只读地问 127.0.0.1 及本地 SQLite 会话文件，不联网、不碰 Google 登录令牌，也不用另外登录；Antigravity 关着时显示最后一次读到的数据。
+接口没有公开（在 Antigravity 2.41/2.42 上核对过）：~/.gemini/antigravity/daemon/hub_<端口>.json 记着服务的进程号、端口和校验码，
 RetrieveUserQuotaSummary 返回几组额度（现在是 Gemini 一组、Claude 和 GPT 一组），每组一个 5 小时窗口和一个每周窗口。
 旧版本没有这个接口时退回 GetUserStatus：那里每个模型只有一个剩余比例和重置时间。"""
 import glob
 import json
 import os
+import re
+import sqlite3
 import ssl
 import urllib.error
 import urllib.request
+from collections import defaultdict
+from pathlib import Path
 
-from .common import IS_WIN, now, parse_iso, window_info
+from .common import IS_WIN, local_date, now, parse_iso, today, window_info
 
 SERVICE = "/exa.language_server_pb.LanguageServerService/"
 META = {"metadata": {"ideName": "antigravity", "extensionName": "antigravity", "locale": "en"}}
@@ -21,6 +25,13 @@ TIMEOUT = 8
 DOWNLOAD_URL = "https://antigravity.google/download"
 NAMES = {"gemini": "Gemini", "claude_gpt": "Claude · GPT"}
 WINDOWS = {"5h": ("five_hour", 300), "weekly": ("weekly", 10080)}
+_PLACEHOLDER_RE = re.compile(r"MODEL_PLACEHOLDER_M(\d+)$")
+# Antigravity 常见模型枚举号 -> 额度分组（运行时若遇到新模型号，会从 GetUserStatus 自动学习并持久化）
+DEFAULT_MODEL_GROUPS = {
+    **{m: "gemini" for m in (1018, 1036, 1037, 1427, 1437, 1438, 1525, 1526, 1527, 1528,
+                             1532, 1533, 1534, 1535, 1537, 1556, 1557, 1558, 1559, 1667)},
+    **{m: "claude_gpt" for m in (1026, 1035, 1400, 1401, 1402, 1403, 1404, 1405)},
+}
 
 _ctx = ssl.create_default_context()
 _ctx.check_hostname = False
@@ -195,18 +206,188 @@ def parse_status(data):
 
 
 def pick(groups):
-    """胶囊、任务栏和托盘只放一个数：主窗口（5 小时，没有就每周）剩得最少的那组；一样多时取前面的。"""
-    best, worst = 0, -1.0
+    """胶囊、任务栏和托盘只放一个数：优先显示 Gemini 组；没有 Gemini 组时取第 0 组。"""
     for i, g in enumerate(groups):
-        w = g.get("five_hour") or g.get("weekly")
-        if w and w["used"] > worst:
-            best, worst = i, w["used"]
-    return best
+        if g.get("key") == "gemini":
+            return i
+    return 0
+
+
+# ---------------------------------------------------------------- 本地会话 token 用量（只读 SQLite + protobuf）
+class _DbSig:
+    """结合主库和 WAL 文件的大小与修改时间，避免 WAL 写入时缓存误命中。"""
+    __slots__ = ("st_size", "st_mtime")
+
+    def __init__(self, size, mtime):
+        self.st_size = size
+        self.st_mtime = mtime
+
+
+def _db_stat(path):
+    st = os.stat(path)
+    wal_size, wal_mtime = 0, 0.0
+    try:
+        wst = os.stat(path + "-wal")
+        wal_size, wal_mtime = wst.st_size, wst.st_mtime
+    except OSError:
+        pass
+    return _DbSig(st.st_size + (wal_size << 32), max(st.st_mtime, wal_mtime))
+
+
+def _pb_varint(buf, i):
+    val, shift, n = 0, 0, len(buf)
+    while i < n and shift < 64:
+        b = buf[i]
+        i += 1
+        val |= (b & 0x7F) << shift
+        if not (b & 0x80):
+            return val, i
+        shift += 7
+    return None, n
+
+
+def _pb_iter(buf):
+    """按 protobuf wire format 逐字段解码；遇到截断或未知类型就停下，不抛异常。"""
+    i, n = 0, len(buf)
+    while i < n:
+        tag, i = _pb_varint(buf, i)
+        if tag is None or tag == 0:
+            return
+        fno, wt = tag >> 3, tag & 7
+        if wt == 0:
+            v, i = _pb_varint(buf, i)
+            if v is None:
+                return
+            yield fno, wt, v
+        elif wt == 1:
+            if i + 8 > n:
+                return
+            yield fno, wt, buf[i:i + 8]
+            i += 8
+        elif wt == 2:
+            ln, i = _pb_varint(buf, i)
+            if ln is None or i + ln > n:
+                return
+            yield fno, wt, buf[i:i + ln]
+            i += ln
+        elif wt == 5:
+            if i + 4 > n:
+                return
+            yield fno, wt, buf[i:i + 4]
+            i += 4
+        else:
+            return
+
+
+def parse_model_groups(data):
+    """从 GetUserStatus 的 clientModelConfigs 提取 {模型枚举号: 分组 key}。"""
+    cfgs = ((((data or {}).get("userStatus") or {}).get("cascadeModelConfigData") or {}).get("clientModelConfigs")) or []
+    out = {}
+    for c in cfgs:
+        if not isinstance(c, dict):
+            continue
+        model = str((c.get("modelOrAlias") or {}).get("model") or "")
+        m = _PLACEHOLDER_RE.search(model)
+        if not m:
+            continue
+        label = str(c.get("label") or "").lower()
+        is_3p = any(k in label for k in ("claude", "gpt", "opus", "sonnet", "haiku", "openai"))
+        out[1000 + int(m.group(1))] = "claude_gpt" if is_3p else "gemini"
+    return out
+
+
+def parse_step_usage(blob):
+    """解析 steps.metadata（StepMetadata protobuf）-> (response_id, ts, model_id, total, fresh) 或 None。
+    field 1 = created_at (Timestamp.seconds)；field 9 = ModelUsage (1:model, 2:input, 3:output, 4:cache_write, 5:cache_read, 7:id)。"""
+    if not blob:
+        return None
+    buf = memoryview(blob)
+    ts, usage, step_model = 0, None, 0
+    for fno, wt, v in _pb_iter(buf):
+        if fno == 1 and wt == 2 and not ts:
+            for sf, sw, sv in _pb_iter(v):
+                if sf == 1 and sw == 0:
+                    ts = int(sv)
+                    break
+        elif fno == 9 and wt == 2:
+            usage = v
+        elif fno == 11 and wt == 0:
+            step_model = int(v)
+    if usage is None:
+        return None
+    model_id = inp = out = cw = cr = 0
+    resp_id = ""
+    for fno, wt, v in _pb_iter(usage):
+        if wt == 0:
+            if fno == 1:
+                model_id = int(v)
+            elif fno == 2:
+                inp = int(v)
+            elif fno == 3:
+                out = int(v)
+            elif fno == 4:
+                cw = int(v)
+            elif fno == 5:
+                cr = int(v)
+        elif fno == 7 and wt == 2:
+            try:
+                resp_id = bytes(v).decode("utf-8")
+            except UnicodeDecodeError:
+                resp_id = ""
+    tot = inp + out + cw + cr
+    if tot <= 0:
+        return None
+    return resp_id, ts, model_id or step_model, tot, inp + out + cw
+
+
+def _conv_files(home):
+    """找出 Antigravity 本地会话数据库（默认 home 时顺带扫描同级 antigravity-cli / antigravity-ide 目录）。"""
+    roots = [home]
+    try:
+        if os.path.normcase(os.path.abspath(home)) == os.path.normcase(os.path.abspath(default_home())):
+            parent = os.path.dirname(os.path.abspath(home))
+            roots += [os.path.join(parent, "antigravity-cli"), os.path.join(parent, "antigravity-ide")]
+    except OSError:
+        pass
+    seen, out = set(), []
+    for root in roots:
+        for fp in glob.glob(os.path.join(root, "conversations", "*.db")):
+            if not os.path.isfile(fp):
+                continue
+            k = os.path.normcase(os.path.abspath(fp))
+            if k not in seen:
+                seen.add(k)
+                out.append(fp)
+    return sorted(out)
+
+
+def parse_conv_db(path):
+    """只读打开一个 Antigravity 会话 SQLite 库，按本地日期和模型枚举号汇总 token 用量。"""
+    daily = defaultdict(lambda: defaultdict(lambda: {"total": 0, "fresh": 0}))
+    seen = {}
+    uri = Path(path).resolve().as_uri() + "?mode=ro"
+    con = sqlite3.connect(uri, uri=True, timeout=1.0)
+    try:
+        for idx, meta in con.execute("SELECT idx, metadata FROM steps WHERE metadata IS NOT NULL"):
+            u = parse_step_usage(meta)
+            if not u:
+                continue
+            resp_id, ts, model_id, tot, fresh = u
+            key = resp_id or f"idx:{idx}"
+            seen[key] = (local_date(ts) if ts else today(), str(model_id), tot, fresh)
+    finally:
+        con.close()
+    for day, mid, tot, fresh in seen.values():
+        daily[day][mid]["total"] += tot
+        daily[day][mid]["fresh"] += fresh
+    return {day: dict(by_m) for day, by_m in daily.items()}
 
 
 class AntigravityCollector:
-    def __init__(self, data_dir, home=None, find=find_hubs, call=call, poll_seconds=POLL):
+    def __init__(self, data_dir, home=None, find=find_hubs, call=call, poll_seconds=POLL, cache=None, history=None):
         self.home = home or default_home()
+        self.cache = cache
+        self.history = history
         self.last_path = os.path.join(data_dir, "antigravity_last.json") if data_dir else None
         self.find, self.call = find, call
         self.poll_s = max(15, int(poll_seconds))
@@ -215,21 +396,90 @@ class AntigravityCollector:
         self.error = None
         self.running = False
         self.next_poll = 0
+        self.conv_files = 0
+        self.model_groups = dict(DEFAULT_MODEL_GROUPS)
+        self._tried_models = set()
         try:  # 重启后先显示上一次的额度（只存解析后的百分比和重置时间，不存校验码）
             with open(self.last_path, "r", encoding="utf-8") as f:
                 last = json.load(f)
+            if isinstance(last.get("models"), dict):
+                for k, v in last["models"].items():
+                    if v in NAMES:
+                        self.model_groups[int(k)] = v
             if now() - float(last["ts"]) < KEEP and isinstance(last.get("groups"), list):
                 self.groups, self.updated = last["groups"], float(last["ts"])
         except Exception:
             pass
+
+    def _refresh_model_groups(self, unknown):
+        """遇到未知模型枚举号时，向本机服务查一次 GetUserStatus 补全分组映射。"""
+        self._tried_models |= unknown
+        hubs = self.find(self.home)
+        for hub in hubs[:2]:
+            try:
+                learned = parse_model_groups(self.call(hub, "GetUserStatus", META))
+            except Exception:  # noqa: BLE001
+                continue
+            if learned:
+                self.model_groups.update(learned)
+                self._save()
+                return
+
+    def scan_tokens(self):
+        if self.history is None:
+            return
+        files = _conv_files(self.home)
+        self.conv_files = len(files)
+        per_model = defaultdict(lambda: defaultdict(lambda: {"total": 0, "fresh": 0}))
+        unknown = set()
+        for fp in files:
+            try:
+                sig = _db_stat(fp)
+            except OSError:
+                continue
+            v = self.cache.get("antigravity2:" + fp, sig) if self.cache is not None else None
+            if v is None:
+                try:
+                    v = parse_conv_db(fp)
+                except (sqlite3.Error, OSError):
+                    continue
+                if self.cache is not None:
+                    self.cache.put("antigravity2:" + fp, sig, v)
+            for day, by_m in v.items():
+                for mid, vals in by_m.items():
+                    m_int = int(mid) if str(mid).isdigit() else 0
+                    if m_int and m_int not in self.model_groups and m_int not in self._tried_models:
+                        unknown.add(m_int)
+                    per_model[day][m_int]["total"] += int(vals.get("total", 0))
+                    per_model[day][m_int]["fresh"] += int(vals.get("fresh", 0))
+        if unknown:
+            self._refresh_model_groups(unknown)
+        if self.cache is not None:
+            self.cache.prune("antigravity:", set())
+            self.cache.prune("antigravity2:", {"antigravity2:" + fp for fp in files})
+        merged_all = defaultdict(lambda: {"total": 0, "fresh": 0})
+        by_group = defaultdict(lambda: defaultdict(lambda: {"total": 0, "fresh": 0}))
+        for day, by_m in per_model.items():
+            for m_int, vals in by_m.items():
+                tot, fresh = vals["total"], vals["fresh"]
+                merged_all[day]["total"] += tot
+                merged_all[day]["fresh"] += fresh
+                grp = self.model_groups.get(m_int, "gemini")
+                by_group[grp][day]["total"] += tot
+                by_group[grp][day]["fresh"] += fresh
+        self.history.merge("antigravity", merged_all)
+        for grp, daily in by_group.items():
+            self.history.merge("antigravity_" + grp, daily)
 
     def _save(self):
         if not self.last_path:
             return
         try:
             tmp = self.last_path + ".tmp"
+            data = {"ts": self.updated or 0, "groups": self.groups,
+                    "models": {str(k): v for k, v in self.model_groups.items()}}
             with open(tmp, "w", encoding="utf-8") as f:
-                json.dump({"ts": self.updated, "groups": self.groups}, f, ensure_ascii=False)
+                json.dump(data, f, ensure_ascii=False)
             os.replace(tmp, self.last_path)
         except Exception:
             pass
@@ -283,9 +533,14 @@ class AntigravityCollector:
             five = window_info(*g["five_hour"]) if g.get("five_hour") else None
             week = window_info(*g["weekly"]) if g.get("weekly") else None
             if five or week:
-                groups.append({"key": g.get("key"), "name": g.get("name"), "five_hour": five, "weekly": week})
+                key = g.get("key")
+                g_td, g_tt = self.history.totals("antigravity_" + key) if (self.history is not None and key) else (0, 0)
+                groups.append({"key": key, "name": g.get("name"), "five_hour": five, "weekly": week,
+                               "today": g_td, "total": g_tt})
         main = pick(groups)
         top = groups[main] if groups else {}
+        td, tt = self.history.totals("antigravity") if self.history is not None else (0, 0)
         return {"ok": bool(groups), "running": self.running, "error": self.error, "updated": self.updated,
                 "groups": groups, "main": main, "group": top.get("name"),
-                "five_hour": top.get("five_hour"), "weekly": top.get("weekly")}
+                "five_hour": top.get("five_hour"), "weekly": top.get("weekly"),
+                "today": td, "total": tt}

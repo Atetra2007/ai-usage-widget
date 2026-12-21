@@ -2,6 +2,7 @@
 返回内容的结构照 Antigravity 2.41 实际返回的样子（去掉了账号信息）。"""
 import json
 import os
+import sqlite3
 import sys
 import tempfile
 import time
@@ -14,6 +15,7 @@ from unittest.mock import patch
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "app"))
 
 from providers import antigravity as ag  # noqa: E402
+from providers.common import FileCache, History  # noqa: E402
 
 
 def iso(ts):
@@ -100,10 +102,10 @@ class Parse(unittest.TestCase):
         self.assertIsNone(g[1]["five_hour"])
         self.assertEqual(g[1]["weekly"][2], 10080)  # 离重置超过 6 小时：当每周额度
 
-    def test_pick_least_left(self):
-        g = [{"five_hour": {"used": 10}}, {"five_hour": {"used": 60}}, {"weekly": {"used": 30}}]
-        self.assertEqual(ag.pick(g), 1)
-        self.assertEqual(ag.pick([{"five_hour": {"used": 0}}, {"five_hour": {"used": 0}}]), 0)
+    def test_pick_prefers_gemini(self):
+        self.assertEqual(ag.pick([{"key": "claude_gpt", "five_hour": {"used": 100}}, {"key": "gemini", "five_hour": {"used": 10}}]), 1)
+        self.assertEqual(ag.pick([{"key": "gemini", "five_hour": {"used": 0}}, {"key": "claude_gpt", "five_hour": {"used": 100}}]), 0)
+        self.assertEqual(ag.pick([{"key": "other", "five_hour": {"used": 20}}, {"key": "other2", "five_hour": {"used": 80}}]), 0)
         self.assertEqual(ag.pick([]), 0)
 
 
@@ -161,19 +163,20 @@ class Collector(unittest.TestCase):
     def make(self, service):
         return ag.AntigravityCollector(self.data, home=self.data, find=lambda home: list(self.hubs), call=service)
 
-    def test_poll_builds_groups_and_picks_least_left(self):
-        c = self.make(FakeService(summary(gem5=0.9, other5=0.3)))
+    def test_poll_builds_groups_and_picks_gemini(self):
+        c = self.make(FakeService(summary(gem5=0.9, other5=0.0)))
         c.poll()
         st = c.build()
         self.assertTrue(st["ok"] and st["running"])
         self.assertIsNone(st["error"])
         self.assertEqual([g["name"] for g in st["groups"]], ["Gemini", "Claude · GPT"])
-        self.assertEqual(st["main"], 1)
-        self.assertEqual(st["group"], "Claude · GPT")
-        self.assertAlmostEqual(st["five_hour"]["used"], 70.0)
+        self.assertEqual(st["main"], 0)
+        self.assertEqual(st["group"], "Gemini")
+        self.assertAlmostEqual(st["five_hour"]["used"], 10.0)
         self.assertEqual(st["five_hour"]["window_minutes"], 300)
         self.assertIsNotNone(st["five_hour"]["pace"])
         self.assertAlmostEqual(st["groups"][0]["weekly"]["used"], 2.5)
+        self.assertAlmostEqual(st["groups"][1]["five_hour"]["used"], 100.0)
 
     def test_poll_waits_for_next_round(self):
         svc = FakeService(summary())
@@ -271,15 +274,15 @@ class Tray(unittest.TestCase):
             c.poll()
             return {"ts": time.time(), "warn": 70, "danger": 90, "antigravity": c.build()}
 
-    def test_icon_shows_least_left_group_and_lists_the_other(self):
+    def test_icon_shows_gemini_and_lists_the_other(self):
         import tray
         for lang in ("zh", "en"):
             L = tray.T[lang]
             spec = tray.quota_item("antigravity", self.state(other5=0.4), L)
-            self.assertEqual(spec["pct"], 40)
+            self.assertEqual(spec["pct"], 90)
             lines = spec["tip"].split("\n")
-            self.assertEqual(lines[0], "Antigravity · Claude · GPT  40%")
-            self.assertIn("Gemini  90%", lines)
+            self.assertEqual(lines[0], "Antigravity · Gemini  90%")
+            self.assertIn("Claude · GPT  40%", lines)
             self.assertLessEqual(len(spec["tip"]), 127)
 
     def test_unused_window_and_not_running(self):
@@ -297,6 +300,150 @@ class Tray(unittest.TestCase):
         unused = tray.quota_item("antigravity", {"ts": 1, "antigravity": {"running": True, "five_hour": {"used": 0.0, "resets_at": None}}}, L)
         self.assertIn(L["unused"], unused["tip"])
         self.assertEqual(tray.KEYS.index("antigravity"), 3)  # uID 4：前三个图标的位置不变
+
+
+def _pb_varint(v):
+    out = bytearray()
+    while True:
+        b = v & 0x7F
+        v >>= 7
+        if v:
+            out.append(b | 0x80)
+        else:
+            out.append(b)
+            return bytes(out)
+
+
+def _pb_field_varint(fno, v):
+    return _pb_varint((fno << 3) | 0) + _pb_varint(v)
+
+
+def _pb_field_bytes(fno, data):
+    return _pb_varint((fno << 3) | 2) + _pb_varint(len(data)) + data
+
+
+def _step_meta(ts, inp=0, out=0, cw=0, cr=0, resp_id="", model_id=1532):
+    ts_msg = _pb_field_varint(1, int(ts))
+    usage = b""
+    if model_id:
+        usage += _pb_field_varint(1, model_id)
+    if inp:
+        usage += _pb_field_varint(2, inp)
+    if out:
+        usage += _pb_field_varint(3, out)
+    if cw:
+        usage += _pb_field_varint(4, cw)
+    if cr:
+        usage += _pb_field_varint(5, cr)
+    if resp_id:
+        usage += _pb_field_bytes(7, resp_id.encode("utf-8"))
+    return _pb_field_bytes(1, ts_msg) + _pb_field_bytes(9, usage)
+
+
+class TokenUsage(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(prefix="aiw-ag-tok-")
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.home = self.root / "home"
+        self.conv = self.home / "conversations"
+        self.conv.mkdir(parents=True)
+        self.data = self.root / "data"
+        self.data.mkdir(parents=True)
+
+    def _create_db(self, name, rows, wal=False):
+        p = self.conv / name
+        con = sqlite3.connect(str(p))
+        if wal:
+            con.execute("PRAGMA journal_mode=WAL")
+            con.execute("PRAGMA wal_autocheckpoint=0")
+        con.execute("CREATE TABLE steps (idx INTEGER PRIMARY KEY, step_type INTEGER, status INTEGER, metadata BLOB)")
+        con.executemany("INSERT INTO steps (idx, step_type, status, metadata) VALUES (?, ?, ?, ?)", rows)
+        con.commit()
+        return p, con
+
+    def test_parse_step_usage_valid_and_malformed(self):
+        t = int(time.time())
+        blob = _step_meta(t, inp=100, out=50, cw=20, cr=300, resp_id="resp-1", model_id=1532)
+        self.assertEqual(ag.parse_step_usage(blob), ("resp-1", t, 1532, 470, 170))
+        self.assertIsNone(ag.parse_step_usage(b""))
+        self.assertIsNone(ag.parse_step_usage(None))
+        self.assertIsNone(ag.parse_step_usage(_pb_field_bytes(1, _pb_field_varint(1, t))))  # 没有 field 9
+        self.assertIsNone(ag.parse_step_usage(_step_meta(t, inp=0, out=0)))  # 0 token
+        self.assertIsNone(ag.parse_step_usage(b"\xff\xff\xff\x07\x99"))  # 损坏数据不崩溃
+
+    def test_parse_model_groups(self):
+        data = {"userStatus": {"cascadeModelConfigData": {"clientModelConfigs": [
+            {"label": "Gemini Neon (High)", "modelOrAlias": {"model": "MODEL_PLACEHOLDER_M532"}},
+            {"label": "Orchestrator (Neon)", "modelOrAlias": {"model": "MODEL_PLACEHOLDER_M537"}},
+            {"label": "Claude Opus 5.5 (High)", "modelOrAlias": {"model": "MODEL_PLACEHOLDER_M402"}},
+            {"label": "GPT-5 Codex", "modelOrAlias": {"model": "MODEL_PLACEHOLDER_M777"}},
+        ]}}}
+        self.assertEqual(ag.parse_model_groups(data), {1532: "gemini", 1537: "gemini", 1402: "claude_gpt", 1777: "claude_gpt"})
+
+    def test_scan_tokens_splits_by_group_and_learns_unknown_model(self):
+        t_now = int(time.time())
+        t_yest = t_now - 86400
+        _, con = self._create_db("conv1.db", [
+            (1, 15, 3, _step_meta(t_now, inp=1000, out=200, cr=5000, resp_id="r1", model_id=1532)),   # Gemini
+            (2, 15, 3, _step_meta(t_now, inp=1000, out=200, cr=5000, resp_id="r1", model_id=1532)),   # 重复 resp_id 只算一次
+            (3, 23, 3, _step_meta(t_now, inp=500, out=100, cw=50, resp_id="", model_id=1402)),        # Claude · GPT (已知)
+            (4, 15, 3, _step_meta(t_now, inp=200, out=50, resp_id="r3", model_id=1999)),              # 未知新模型 -> 从 GetUserStatus 学到 claude_gpt
+            (5, 15, 3, _step_meta(t_yest, inp=300, out=40, cr=660, resp_id="r2", model_id=1532)),     # 昨日 Gemini
+            (6, 1, 3, None),
+        ])
+        con.close()
+        (self.conv / "broken.db").write_bytes(b"not a sqlite file")  # 损坏文件应安全跳过
+
+        status = {"userStatus": {"cascadeModelConfigData": {"clientModelConfigs": [
+            {"label": "Claude Next", "modelOrAlias": {"model": "MODEL_PLACEHOLDER_M999"}},
+        ]}}}
+        cache = FileCache(str(self.data / "cache.json"))
+        history = History(str(self.data / "history.json"))
+        c = ag.AntigravityCollector(str(self.data), home=str(self.home), find=lambda h: [HUB],
+                                    call=FakeService(summary(), status), cache=cache, history=history)
+        c.poll()
+        c.scan_tokens()
+        st = c.build()
+        self.assertEqual(st["today"], 7100)   # 6200 + 650 + 250
+        self.assertEqual(st["total"], 8100)   # 7100 + 1000
+        by_key = {g["key"]: (g["today"], g["total"]) for g in st["groups"]}
+        self.assertEqual(by_key["gemini"], (6200, 7200))
+        self.assertEqual(by_key["claude_gpt"], (900, 900))
+
+    def test_scan_tokens_detects_wal_updates_and_preserves_history(self):
+        t_now = int(time.time())
+        p, con = self._create_db("live.db", [
+            (1, 15, 3, _step_meta(t_now, inp=100, out=20, resp_id="w1", model_id=1532)),
+        ], wal=True)
+        try:
+            cache = FileCache(str(self.data / "cache.json"))
+            history = History(str(self.data / "history.json"))
+            c = ag.AntigravityCollector(str(self.data), home=str(self.home), find=lambda h: [],
+                                        call=FakeService(), cache=cache, history=history)
+            c.scan_tokens()
+            self.assertEqual(c.build()["today"], 120)
+
+            # 在不 checkpoint 主库的情况下继续写入 WAL，缓存签名应立即感知变化
+            con.execute("INSERT INTO steps (idx, step_type, status, metadata) VALUES (?, ?, ?, ?)",
+                        (2, 15, 3, _step_meta(t_now, inp=400, out=80, cr=500, resp_id="w2", model_id=1402)))
+            con.commit()
+            c.scan_tokens()
+            self.assertEqual(c.build()["today"], 1100)
+            self.assertEqual(history.totals("antigravity_gemini"), (120, 120))
+            self.assertEqual(history.totals("antigravity_claude_gpt"), (980, 980))
+        finally:
+            con.close()
+
+        # 删掉会话库后，history 里已记录的每日用量不丢失，cache 中旧键被清理
+        p.unlink()
+        for ext in ("-wal", "-shm"):
+            wp = Path(str(p) + ext)
+            if wp.exists():
+                wp.unlink()
+        c.scan_tokens()
+        self.assertEqual(c.build()["today"], 1100)
+        self.assertFalse(any(k.startswith("antigravity") for k in cache.data))
 
 
 if __name__ == "__main__":
