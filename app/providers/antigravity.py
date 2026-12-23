@@ -362,8 +362,8 @@ def _conv_files(home):
 
 
 def parse_conv_db(path):
-    """只读打开一个 Antigravity 会话 SQLite 库，按本地日期和模型枚举号汇总 token 用量。"""
-    daily = defaultdict(lambda: defaultdict(lambda: {"total": 0, "fresh": 0}))
+    """只读打开一个 Antigravity 会话 SQLite 库 → {请求: [本地日期, 模型枚举号, 总量, 新增]}。
+    分支出来的会话会把原会话的记录整份复制到新库，所以不在这里汇总，留给 scan_tokens 跨库去重。"""
     seen = {}
     uri = Path(path).resolve().as_uri() + "?mode=ro"
     con = sqlite3.connect(uri, uri=True, timeout=1.0)
@@ -373,14 +373,17 @@ def parse_conv_db(path):
             if not u:
                 continue
             resp_id, ts, model_id, tot, fresh = u
-            key = resp_id or f"idx:{idx}"
-            seen[key] = (local_date(ts) if ts else today(), str(model_id), tot, fresh)
+            key = resp_id or f"idx:{idx}:{ts}:{model_id}:{tot}:{fresh}"  # 没有响应 ID：分支复制过去的那条这几项都一样
+            seen[key] = [local_date(ts) if ts else today(), model_id, tot, fresh]
     finally:
         con.close()
-    for day, mid, tot, fresh in seen.values():
-        daily[day][mid]["total"] += tot
-        daily[day][mid]["fresh"] += fresh
-    return {day: dict(by_m) for day, by_m in daily.items()}
+    return seen
+
+
+def _add(daily, day, tot, fresh):
+    d = daily.setdefault(day, {"total": 0, "fresh": 0})
+    d["total"] += tot
+    d["fresh"] += fresh
 
 
 class AntigravityCollector:
@@ -430,46 +433,57 @@ class AntigravityCollector:
             return
         files = _conv_files(self.home)
         self.conv_files = len(files)
-        per_model = defaultdict(lambda: defaultdict(lambda: {"total": 0, "fresh": 0}))
-        unknown = set()
+        reqs, copies, complete = {}, [], True  # reqs：每个请求只留一份；copies：在别的库里又出现的那几份
         for fp in files:
             try:
                 sig = _db_stat(fp)
             except OSError:
                 continue
-            v = self.cache.get("antigravity2:" + fp, sig) if self.cache is not None else None
+            v = self.cache.get("antigravity3:" + fp, sig) if self.cache is not None else None
             if v is None:
                 try:
                     v = parse_conv_db(fp)
-                except (sqlite3.Error, OSError):
+                except (sqlite3.Error, OSError) as e:
+                    if isinstance(e, (sqlite3.OperationalError, OSError)) and "no such table" not in str(e):
+                        complete = False  # 库暂时打不开（比如被锁住），下次再读
                     continue
                 if self.cache is not None:
-                    self.cache.put("antigravity2:" + fp, sig, v)
-            for day, by_m in v.items():
-                for mid, vals in by_m.items():
-                    m_int = int(mid) if str(mid).isdigit() else 0
-                    if m_int and m_int not in self.model_groups and m_int not in self._tried_models:
-                        unknown.add(m_int)
-                    per_model[day][m_int]["total"] += int(vals.get("total", 0))
-                    per_model[day][m_int]["fresh"] += int(vals.get("fresh", 0))
+                    self.cache.put("antigravity3:" + fp, sig, v)
+            for key, r in v.items():
+                old = reqs.get(key)
+                if old is None:
+                    reqs[key] = r
+                else:
+                    copies.append(min(old, r, key=lambda x: x[2]))
+                    reqs[key] = max(old, r, key=lambda x: x[2])
+        unknown = {r[1] for r in reqs.values()} - {0} - self.model_groups.keys() - self._tried_models
         if unknown:
             self._refresh_model_groups(unknown)
         if self.cache is not None:
-            self.cache.prune("antigravity:", set())
-            self.cache.prune("antigravity2:", {"antigravity2:" + fp for fp in files})
-        merged_all = defaultdict(lambda: {"total": 0, "fresh": 0})
-        by_group = defaultdict(lambda: defaultdict(lambda: {"total": 0, "fresh": 0}))
-        for day, by_m in per_model.items():
-            for m_int, vals in by_m.items():
-                tot, fresh = vals["total"], vals["fresh"]
-                merged_all[day]["total"] += tot
-                merged_all[day]["fresh"] += fresh
-                grp = self.model_groups.get(m_int, "gemini")
-                by_group[grp][day]["total"] += tot
-                by_group[grp][day]["fresh"] += fresh
-        self.history.merge("antigravity", merged_all)
-        for grp, daily in by_group.items():
-            self.history.merge("antigravity_" + grp, daily)
+            for old in ("antigravity:", "antigravity2:"):  # 旧版缓存格式
+                self.cache.prune(old, set())
+            self.cache.prune("antigravity3:", {"antigravity3:" + fp for fp in files})
+        daily, over = self._by_source(reqs.values()), self._by_source(copies)
+        for src in ["antigravity"] + ["antigravity_" + g for g in NAMES]:
+            if complete:
+                self._fix_branch_copies(src, daily.get(src, {}), over.get(src, {}))
+            self.history.merge(src, daily.get(src, {}))
+
+    def _by_source(self, rows):
+        """[日期, 模型, 总量, 新增] → {history 里的来源名: {日期: {total, fresh}}}，合计一份、每组一份。"""
+        out = defaultdict(dict)
+        for day, mid, tot, fresh in rows:
+            _add(out["antigravity"], day, tot, fresh)
+            _add(out["antigravity_" + self.model_groups.get(mid, "gemini")], day, tot, fresh)
+        return out
+
+    def _fix_branch_copies(self, src, daily, over):
+        """以前没有跨库去重，分支会话带过来的记录算了好几遍；已存的每日用量里扣掉一次，最低扣到现在算出来的值。"""
+        minus = {}
+        for day, vals in over.items():
+            have, true = self.history.day(src, day), daily.get(day, {})
+            minus[day] = {k: min(v, max(0, int(have.get(k, 0)) - true.get(k, 0))) for k, v in vals.items()}
+        self.history.fix_once(src + "_branch_v1", src, minus)
 
     def _save(self):
         if not self.last_path:

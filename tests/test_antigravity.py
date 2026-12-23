@@ -445,6 +445,85 @@ class TokenUsage(unittest.TestCase):
         self.assertEqual(c.build()["today"], 1100)
         self.assertFalse(any(k.startswith("antigravity") for k in cache.data))
 
+    def _branched(self):
+        """原会话 + 两个分支：分支把原会话的记录整份复制过去，再各自往下走。返回 (昨天, 今天) 的日期。"""
+        t_now = int(time.time())
+        t_yest = t_now - 86400
+        shared = [
+            (1, 15, 3, _step_meta(t_yest, inp=300, out=40, cr=660, resp_id="s1", model_id=1532)),   # 昨天 Gemini 1000
+            (2, 15, 3, _step_meta(t_now, inp=500, out=100, cr=1400, resp_id="s2", model_id=1559)),  # 今天 Gemini 2000
+            (3, 15, 3, _step_meta(t_now, inp=200, out=100, resp_id="", model_id=1402)),             # 今天 Claude 300，没有响应 ID
+        ]
+        for name, own in (("a-origin.db", None), ("b-branch.db", "b4"), ("c-branch.db", "c4")):
+            rows = shared + ([(4, 15, 3, _step_meta(t_now, inp=10, out=40, resp_id=own, model_id=1532))] if own else [])
+            self._create_db(name, rows)[1].close()
+        return ag.local_date(t_yest), ag.local_date(t_now)
+
+    def _collector(self):
+        cache = FileCache(str(self.data / "cache.json"))
+        history = History(str(self.data / "history.json"))
+        c = ag.AntigravityCollector(str(self.data), home=str(self.home), find=lambda h: [],
+                                    call=FakeService(), cache=cache, history=history)
+        return c, cache, history
+
+    def test_branched_conversations_count_shared_requests_once(self):
+        yest, today = self._branched()
+        c, cache, history = self._collector()
+        for _ in range(2):  # 第二遍全部走缓存，结果一样
+            c.scan_tokens()
+            self.assertEqual(history.totals("antigravity"), (2400, 3400))  # 今天 2000 + 300 + 50 + 50
+            self.assertEqual(history.totals("antigravity_gemini"), (2100, 3100))
+            self.assertEqual(history.totals("antigravity_claude_gpt"), (300, 300))
+        self.assertEqual(history.day("antigravity_gemini", yest), {"total": 1000, "fresh": 340})
+        self.assertEqual(sum(k.startswith("antigravity3:") for k in cache.data), 3)
+
+        # 原会话删掉后，分支里还有同样的记录，用量不变
+        (self.conv / "a-origin.db").unlink()
+        c.scan_tokens()
+        self.assertEqual(history.totals("antigravity"), (2400, 3400))
+
+    def test_history_inflated_by_branches_corrected_once(self):
+        yest, today = self._branched()
+        c, cache, history = self._collector()
+        old_day = "2026-01-02"  # 会话库早已删掉的一天，没有依据可扣，原样保留
+        history.merge("antigravity", {old_day: {"total": 777, "fresh": 70}, yest: {"total": 3000, "fresh": 1020},
+                                      today: {"total": 7000, "fresh": 2800}})
+        history.merge("antigravity_gemini", {yest: {"total": 3500, "fresh": 1200},   # 多出的 500 来自已删掉的会话，要留着
+                                             today: {"total": 4050, "fresh": 1250}})  # 旧版没来得及算第三份
+        history.merge("antigravity_claude_gpt", {today: {"total": 900, "fresh": 900}})
+        cache.data["antigravity2:x"] = {}
+        c.scan_tokens()
+        self.assertEqual(history.day("antigravity", old_day), {"total": 777, "fresh": 70})
+        self.assertEqual(history.day("antigravity", yest), {"total": 1000, "fresh": 340})
+        self.assertEqual(history.day("antigravity", today), {"total": 2400, "fresh": 1000})
+        self.assertEqual(history.day("antigravity_gemini", yest), {"total": 1500, "fresh": 520})
+        self.assertEqual(history.day("antigravity_gemini", today), {"total": 2100, "fresh": 700})
+        self.assertEqual(history.day("antigravity_claude_gpt", today), {"total": 300, "fresh": 300})
+        self.assertNotIn("antigravity2:x", cache.data)
+
+        # 只扣一次：重启后再扫不会继续减
+        c2, _, history2 = self._collector()
+        c2.scan_tokens()
+        self.assertEqual(history2.day("antigravity_gemini", yest), {"total": 1500, "fresh": 520})
+        self.assertEqual(history2.day("antigravity", today), {"total": 2400, "fresh": 1000})
+
+    def test_correction_waits_until_every_db_is_readable(self):
+        yest, today = self._branched()
+        c, _, history = self._collector()
+        history.merge("antigravity", {yest: {"total": 3000, "fresh": 1020}})
+        real = ag.parse_conv_db
+
+        def locked(path):
+            if path.endswith("c-branch.db"):
+                raise sqlite3.OperationalError("database is locked")
+            return real(path)
+
+        with patch.object(ag, "parse_conv_db", locked):
+            c.scan_tokens()
+        self.assertEqual(history.day("antigravity", yest)["total"], 3000)  # 少读一个库，多算了几份还说不准，先不扣
+        c.scan_tokens()
+        self.assertEqual(history.day("antigravity", yest)["total"], 1000)
+
 
 if __name__ == "__main__":
     unittest.main()
