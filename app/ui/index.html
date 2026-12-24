@@ -589,15 +589,16 @@ function switchBox(st){
   if(!on){if(box.innerHTML)box.innerHTML='';return}
   const acc=(st.codex&&st.codex.accounts)||[];
   const lv=x=>!x?'':x.used>=st.danger?'bad':x.used>=st.warn?'warn':'';
-  const cell=x=>'<span class="sn '+lv(x)+'">'+(x?remPct(x)+'%':'—')+'</span>';
+  const cell=(x,c=lv(x))=>'<span class="sn '+c+'">'+(x?remPct(x)+'%':'—')+'</span>';
   const head=SW.slots.length?'<div class="sg hd"><span></span><span>'+t('sw_used')+'</span><span class="sn">5h</span><span class="sn">'+t('sw_week')+'</span><span></span></div>':'';
   const bar=(n,x)=>{if(!x)return'';const lb=n==='5h'?'5h':t('sw_week'),tip=x.est?estLine(lb,x.est)+'\n'+t('est_note'):'';
     return '<div class="sb"'+(tip?' data-tip="'+esc(tip)+'"':'')+'><span>'+n+'</span><span class="st"><i class="'+lv(x)+'" style="width:'+x.used+'%"></i>'+(x.pace!=null?'<s style="left:calc('+x.pace+'% - .5px)"></s>':'')+'</span><span>'+(x.reset_passed?t('window_reset'):until(x.resets_at))+(x.est?'<em> · '+estShort(x.est)+'</em>':'')+'</span></div>'};
+  // 周额度显示 0% 时 5h 剩多少都用不了，数字一起标红
   const rows=SW.slots.map(s=>{const e=acc.find(x=>x.id===s.id)||{},h=live(e.five_hour),wk=live(e.weekly),ws=[lv(h),lv(wk)],op=swOpen===s.id,who=[s.email,s.plan].filter(Boolean);
     const dot=ws.includes('bad')?'bad':ws.includes('warn')?'warn':(h||wk)?'ok':'';
     const sgt=estTip(h&&h.est,wk&&wk.est);
     const det=op?'<div class="sd">'+(who.length?'<div class="si"><b>'+esc(who[0])+'</b>'+(who[1]?'<em> · '+esc(who[1])+'</em>':'')+'</div>':'')+bar('5h',h)+bar(t('sw_wk'),wk)+(s.relogin?'<div class="si">'+t('acc_relogin')+'</div>':e.error==='token_expired'?'<div class="si">'+t('acc_expired')+'</div>':'')+'</div>':'';
-    return '<div class="sg'+(op?' op':'')+'" data-id="'+esc(s.id)+'"'+(sgt?' data-tip="'+esc(sgt)+'"':'')+'><span class="dot '+dot+'"></span><span class="sl">'+esc(s.label)+'</span>'+cell(h)+cell(wk)+'<span class="sa">'+
+    return '<div class="sg'+(op?' op':'')+'" data-id="'+esc(s.id)+'"'+(sgt?' data-tip="'+esc(sgt)+'"':'')+'><span class="dot '+dot+'"></span><span class="sl">'+esc(s.label)+'</span>'+cell(h,h&&wk&&remPct(wk)===0?'bad':lv(h))+cell(wk)+'<span class="sa">'+
       (s.current?'<span>'+t('sw_cur')+'</span>':'<button data-a="go" data-id="'+esc(s.id)+'">'+t('sw_go')+'</button>')+'</span></div>'+det}).join('');
   const msg=swBusy?t('sw_busy'):swAsk?t('sw_confirm'):swErr?t('sw_e_'+swErr):SW.auth_unknown?t('sw_auth'):SW.no_login?t('sw_nologin'):SW.unsaved?t('sw_unsaved'):SW.cockpit?t('sw_e_cockpit'):'';
   const btns=swBusy?'':swAsk?'<button data-a="yes">'+t('sw_ok')+'</button><button data-a="no">'+t('sw_no')+'</button>':SW.unsaved?'<button data-a="save">'+t('sw_save')+'</button>':'';
