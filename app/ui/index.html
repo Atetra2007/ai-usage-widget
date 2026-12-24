@@ -29,7 +29,9 @@ body.up #app{flex-direction:column-reverse}
 #tip.on{display:block}
 #tip.m,#tip span{color:var(--ink2)}
 #tip span{display:block}
-body.open #app{border-radius:16px;width:300px}
+/* 宽度是 max(300, 顶栏的宽度)：来源多时顶栏比 300 宽，写死会把右边的切掉。卡片不参与撑宽（contain）；本地速度留够三位数，数字变化时窗口不跟着变宽变窄 */
+body.open #app{border-radius:16px;width:max-content;min-width:300px}
+body.open #pA:not(.hide)~#pL{min-width:64px}
 body.open .pi em{display:none}
 .pill{height:32px;display:flex;align-items:center;justify-content:space-between;padding:0 13px;gap:11px;white-space:nowrap}
 .pi{display:flex;align-items:center;gap:4px;color:var(--ink2);font-size:11px}
@@ -47,7 +49,7 @@ body.open .pi em{display:none}
 .dot.busy{background:var(--warn);animation:pulse 1.2s ease-in-out infinite}
 @keyframes pulse{50%{opacity:.3}}
 .card{display:none;padding:0 18px 6px}
-body.open .card{display:block}
+body.open .card{display:block;contain:inline-size}
 body.open .pill{border-bottom:1px solid var(--line);padding:0 18px}
 body.open.up .pill{border-bottom:0;border-top:1px solid var(--line)}
 .sec{padding:13px 0 1px}
