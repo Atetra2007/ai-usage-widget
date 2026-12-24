@@ -7,11 +7,11 @@
 
 [English](README.en.md) | 中文 · [下载最新版](https://github.com/Atetra2007/ai-usage-widget/releases/latest) · [更新日志](CHANGELOG.md)
 
-一个 Windows 小组件，实时显示 **Claude**、**Codex**、**Antigravity** 的剩余额度，以及**本地大模型**（Bionic / LM Studio / Basalt）的生成速度和 token 用量。可以浮在桌面上、嵌在任务栏里，或者只放托盘图标；额度快用完时提醒你换个工具，还能在几个 Codex 账号或空间之间手动切换（不用退出再登录），在 LM Studio 里的几个本地模型之间一键切换。
+一个 Windows 小组件，实时显示 **Claude**、**Codex**、**Antigravity** 的剩余额度，以及**本地大模型**（Bionic / LM Studio / Basalt）的生成速度和 token 用量。可以浮在桌面上、嵌在任务栏里，或者只放托盘图标；额度快用完时提醒你换个工具，还能在几个 Codex 账号或空间之间手动切换（不用退出再登录），在 LM Studio 或 Basalt 的几个本地模型之间一键切换。
 
-> **v1.2.6 新增**：Antigravity 额度和 token（Gemini、Claude · GPT 两组），一键登录 Claude Code，Codex 满额估算（`≈token/$`），Basalt 多个模型一键切换。[全部更新日志](CHANGELOG.md)
+> **v1.2.6 新增**：Antigravity 额度和 token（Gemini、Claude · GPT 两组），一键登录 Claude Code，Codex 满额估算（`≈token/$`），Basalt 多个模型一键切换；周额度用完的 Codex 账号，5h 数字也会标红。[全部更新日志](CHANGELOG.md)
 
-![桌面模式：三种样式的胶囊和展开的卡片](docs/preview_zh.png)
+![桌面模式：烟灰、白雾、悬浮三种样式的胶囊和展开的卡片](docs/preview_zh.png)
 
 <p align="center"><img src="docs/taskbar_zh.png" width="760" alt="任务栏模式：条嵌在托盘左边，点一下在上方弹出卡片"></p>
 <p align="center"><sub>任务栏模式：条嵌在托盘左边，点一下在上方弹出卡片</sub></p>
@@ -22,7 +22,7 @@
 
 - **Claude / Codex 额度**：5 小时窗口和每周额度还剩多少、重置倒计时、今日和累计 token。进度条表示已经用掉的部分，上面的细竖线表示按时间均匀消耗应在的位置，越过它说明用快了，还会预测什么时候用完。
 - **Antigravity 额度**：Gemini 一组、Claude · GPT 一组，各自的 5 小时和每周额度还剩多少、重置倒计时，同时只读本机会话数据库按组统计今日和累计 token。Antigravity 开着时每分钟更新，关掉后显示最后一次读到的数据。胶囊、任务栏和托盘上优先显示 Gemini 组，悬停看两组。
-- **Codex 多账号**：在一台电脑上切换几个 Codex 账号时，每个号的额度分开显示（当前登录的号在上面，其他号列在下面），快用完时提示切到还有余量的号。切号列表展开后的 `5h` / `周` 行会显示满额估算（`≈token/$`，悬停看依据和官方 API 折算说明，设置里可开关）。
+- **Codex 多账号**：在一台电脑上切换几个 Codex 账号时，每个号的额度分开显示（当前登录的号在上面，其他号列在下面），快用完时提示切到还有余量的号。某个号的周额度用完后，5h 还剩多少都用不了，切号列表里它的 5h 数字会一起标红。切号列表展开后的 `5h` / `周` 行会显示满额估算（`≈token/$`，悬停看依据和官方 API 折算说明，设置里可开关）。
 - **本地模型**：生成时显示速度、空闲时归零，最近 90 秒速度曲线，MTP 接受率，显存占用，今日和累计 token。
 - **智能提醒**：快用完时，有本地模型就提示「简单任务交给本地」，同时有 Claude 和 Codex 就提示另一个还剩多少；Antigravity 里还有余量时优先提示它（Claude · GPT 那组有同样的 Claude 模型）。
 
@@ -37,12 +37,13 @@
 
 **少动手**
 
+- **一键登录 Claude Code**：没登录或登录过期时，Claude 一栏下面会出现「登录」，点一下打开命令行窗口和浏览器，授权后马上显示额度，不用自己敲命令。
 - **Codex 手动切号**（默认关闭）：保存几个账号或空间，点一下就切换，对话、项目和设置都共用；列表自动用空间名，并显示每个身份的 5 小时和周额度。不再用的号可以在设置里删掉。登录信息加密保存在本机，只在你点按钮时切换，不会按额度自动换号。[用法](#codex-手动切号)
-- **本地模型切换**：卡片里点本地模型的状态行，就会列出 LM Studio 里的全部模型（服务没开也能列），点「加载」就换过去：先卸掉正在用的，再按 LM Studio 里给这个模型保存的设置加载。正在生成时会先问一句。没加载时点「加载」，加载的是上次那个。
+- **本地模型切换**：卡片里点本地模型的状态行，就会列出 LM Studio 里的全部模型（服务没开也能列），点「加载」就换过去：先卸掉正在用的，再按 LM Studio 里给这个模型保存的设置加载。用 Basalt 时列出它配置的全部模型，切换中显示进度。正在生成时会先问一句。没加载时点「加载」，加载的是上次那个。
 - **右键菜单**：在小组件或托盘图标上右键，不用打开卡片就能切 Codex 身份、切换 / 卸载本地模型、换显示位置。卡片关着时，切号或加载完成会弹一条系统通知。
 - **自动识别 + 手动勾选**：第一次启动自动勾选识别到的来源并展开主卡片，顶部提示可进入设置修改；没有识别到时显示使用条件和「重新检测」。只有 Claude Code 本机日志、没有订阅登录也能识别并显示 token 用量。只显示勾选的项目；只勾一项时会显示更多细节。可开机自启。
 
-<p align="center"><img src="docs/settings_zh.png" width="380" alt="设置"></p>
+<p align="center"><img src="docs/settings_zh.png" width="460" alt="设置"></p>
 
 ## 安装
 
@@ -58,7 +59,7 @@
 
 | 项目 | 需要什么 |
 |---|---|
-| Claude 额度 | 安装 [Claude Code](https://docs.claude.com/en/docs/claude-code/setup)，用订阅账号（Pro / Max）登录一次。小组件读取它的登录凭证查询额度，之后不用 Claude Code 也行。 |
+| Claude 额度 | 安装 [Claude Code](https://docs.claude.com/en/docs/claude-code/setup)，用订阅账号（Pro / Max）登录一次（装好后可以直接点小组件里的「登录」）。小组件读取它的登录凭证查询额度，之后不用 Claude Code 也行。 |
 | Claude 今日 token | 读取 Claude Code 的本机会话日志；API key / 中转站用户没有订阅登录时也能显示今日、累计 token 和七天柱状图，此时不显示订阅额度。网页版等不在本机留日志的聊天不计入 token；订阅额度百分比是所有入口共用的。 |
 | Codex | 用 Codex（CLI 或 App）生成本机会话日志即可统计 token，API key / 中转站用户也可用；没有订阅额度时显示「暂无数据」。订阅用户默认还会用登录信息查询实时额度（设置里「Codex 实时额度」可以关掉），并从本机会话日志自动估算 5h / 周满额（`≈token/$`，设置里可关闭）；只有每周额度的套餐显示为「每周额度」。 |
 | Antigravity | 装好 [Antigravity](https://antigravity.google/download) 并登录。小组件只读地问本机上 Antigravity 自己的后台服务（不联网、不用另外登录），所以只有 Antigravity 开着时才更新，关掉后显示最后一次的数据（保留 7 天）；同时只读本机会话数据库按组统计今日和累计 token（同样不联网、不读登录令牌）。 |
@@ -90,21 +91,21 @@
 
 账号换了、某个号不再用：在设置里点开「已保存的账号」，在那个号后面点「删除」，再确认一次。正在用的号不能删，先切到别的号。删掉的登录信息会先放进 `codex_vault\backups`，删错了可以按下面「切号后 Codex 要求重新登录」里的办法恢复。
 
-列表显示的百分比是**剩余**额度，剩不到 30% 变黄，剩不到 10% 变红（阈值可在 `settings.json` 改，`warn_percent` / `danger_percent` 按已用算）。点开账号行展开详情时，`5h` / `周` 倒计时后会显示满额估算（`≈token/$`），悬停主卡倒计时行、账号行或详情行可看估算依据和误差范围。没登录的身份约 10 分钟查一次额度。保存着、没在用的身份，访问令牌还剩不到 2 天时小组件会自动换新（开机时和平时都会检查），切过去就不会显示「登录已过期」；设置 → 已保存的账号 → 「刷新全部令牌」可以立刻全部换新。正在用的号由 Codex 自己刷新，小组件不碰。别的切换工具里也存着同一个号、或 Cockpit Tools 开着时不换，免得抢同一份 refresh token。
+列表显示的百分比是**剩余**额度，剩不到 30% 变黄，剩不到 10% 变红（阈值可在 `settings.json` 改，`warn_percent` / `danger_percent` 按已用算）；周额度显示 0% 时，同一行的 5h 数字不管剩多少都变红，周额度重置后恢复。点开账号行展开详情时，`5h` / `周` 倒计时后会显示满额估算（`≈token/$`），悬停主卡倒计时行、账号行或详情行可看估算依据和误差范围。没登录的身份约 10 分钟查一次额度。保存着、没在用的身份，访问令牌还剩不到 2 天时小组件会自动换新（开机时和平时都会检查），切过去就不会显示「登录已过期」；设置 → 已保存的账号 → 「刷新全部令牌」可以立刻全部换新。正在用的号由 Codex 自己刷新，小组件不碰。别的切换工具里也存着同一个号、或 Cockpit Tools 开着时不换，免得抢同一份 refresh token。
 
 > 不要在 Codex 里点「退出登录」，那会吊销令牌，这个身份就得重新登录。切号只是省去重新登录，请遵守 OpenAI 的条款，不要用它规避用量限制或与他人共用账号；是否合规由你自己负责。
 
 ## 常见问题
 
-- **Claude 显示「额度接口 HTTP 401」或「令牌已过期」**：在终端运行一次 `claude` 重新登录即可；设置里打开「Claude 令牌过期时自动刷新」可以少遇到。
-- **Claude 显示「Claude Code 登录已过期」**：Claude Code 的登录有最后期限，过了就换不了新令牌。在终端运行 `claude`，输入 `/login` 重新登录，小组件 30 秒内恢复。只在 Claude 桌面版里重新登录不算：桌面版的登录是另一份，小组件读的是 Claude Code 的 `~/.claude/.credentials.json`。
+- **Claude 显示「令牌已过期」「令牌刷新失败」或「额度接口 HTTP 401」**：下面有「登录」一行时点它重新登录；没有的话在终端运行一次 `claude`。设置里打开「Claude 令牌过期时自动刷新」可以少遇到。
+- **Claude 显示「Claude Code 登录已过期」**：Claude Code 的登录有最后期限，过了就换不了新令牌。点 Claude 一栏下面的「登录」，在浏览器里授权就会恢复；也可以在终端运行 `claude`，输入 `/login`，小组件 30 秒内恢复。只在 Claude 桌面版里重新登录不算：桌面版的登录是另一份，小组件读的是 Claude Code 的 `~/.claude/.credentials.json`。
 - **本地模型速度后面写着「估算」**：读不到 llama.cpp 的 `/slots` 接口（Bionic 内置服务器需要密钥），生成中先显示最近几次的平均速度，每条回复结束后更新为真实速度。
 - **小组件不见了**：全屏玩游戏 / 看视频时会自动隐藏，退出全屏就回来。如果一直不出现，可能是程序退出了：重新打开它；反馈问题时请附上数据目录里的 `error.log`。
 - **托盘图标看不到**：Win11 默认把新图标收进任务栏右边的「^」里。点开「^」，把图标拖到任务栏上就能一直看到；也可以在 Windows 设置 → 个性化 → 任务栏 → 其他系统托盘图标 里打开。
 - **设成了任务栏，却显示成托盘图标**：任务栏上放不下（任务按钮太多）、任务栏设成了自动隐藏、或任务栏不在屏幕底部时，会暂时改用托盘图标，设置里会写明原因；空出位置后自动回到任务栏。目前只放在主显示器的任务栏上。
 - **杀毒软件或 SmartScreen 拦截**：exe 没有代码签名。可以用 Release 页面上的 SHA256 核对下载的文件，或者从源码运行。
 - **Codex 用了好几个账号**：小组件读 `~/.codex/auth.json` 认出当前登录的号，再用额度窗口的重置时间区分日志里各个号的记录，切号后也不会把两个号的额度混在一起。用 Cockpit Tools、cc-switch、codex-switch 这类切换工具时，会自动找它们保存的其他账号一起查询实时额度；找不到的话，其他号显示最后一次使用时的额度。工具把账号存在别的地方时，可以在 `settings.json` 的 `codex_auth_files` 里填文件或文件夹路径；`codex_labels` 可以给账号起名字，例如 `{"me@example.com": "主号"}`。
-- **两个 Codex 号的用量一起涨**：v1.2.0 及以前的版本里，刚开始用的号和一个闲置的号可能被认成同一个，正在用的号的用量会同时记到闲置的号上。升级到 v1.2.1 即可，错记的数据会在下一次查询那个闲置的号时自动清掉。
+- **两个 Codex 号的用量一起涨**：v1.2.0 及以前的版本里，刚开始用的号和一个闲置的号可能被认成同一个，正在用的号的用量会同时记到闲置的号上。升级到最新版即可，错记的数据会在下一次查询那个闲置的号时自动清掉。
 - **切号时提示「还有 Codex 命令行在运行」**：终端里还开着 `codex`，小组件不会替你关，结束它再切换。
 - **切号后 Codex 要求重新登录**：这个身份的令牌失效了（比如太久没用，或被别的工具用过）。登录同一个号和空间，回到小组件点「保存」就会更新。加密备份在数据目录的 `codex_vault\backups`，把备份复制成 `codex_vault\<文件名最后的 ID>.dpapi` 可以恢复。
 - **本地模型列表是空的**：列表来自 LM Studio 自带的 `lms` 命令（`%USERPROFILE%\.lmstudio\bin\lms.exe`，打开过一次 LM Studio 就会装好），没有它时只能在 LM Studio 服务开着时读到。新下载的模型要等 LM Studio 自己能看到它，才会出现在列表里。
@@ -113,7 +114,7 @@
 
 ## 隐私与说明
 
-- **所有数据都在你的电脑上。** 网络请求只有两个：向 Anthropic 查询 Claude 额度（`api.anthropic.com`），向 OpenAI 查询 Codex 额度（`chatgpt.com`，Codex 的 `/status` 用的同一个接口）。打开「Codex 手动切号」后，还会向 `chatgpt.com` 查一下空间名（Codex 桌面版用的同一个接口，每个身份大约一天一次）。没有任何统计上报。
+- **所有数据都在你的电脑上。** 网络请求只发给 Anthropic 和 OpenAI：向 `api.anthropic.com` 查询 Claude 额度，Claude 令牌过期时向 `platform.claude.com` / `console.anthropic.com` 换新（可以关掉）；向 `chatgpt.com` 查询 Codex 额度（Codex 的 `/status` 用的同一个接口）。打开「Codex 手动切号」后，还会向 `chatgpt.com` 查一下空间名（Codex 桌面版用的同一个接口，每个身份大约一天一次）。没有任何统计上报。
 - Codex 额度查询只读取登录令牌，不会刷新或改写 `auth.json` 和切换工具里的任何文件（只有打开「Codex 手动切号」时，小组件会给 `codex_vault` 里保存着、没在用的身份换新令牌，请求只发给 `auth.openai.com`），令牌也不会写进小组件的数据文件（`codex_accounts.json` 只存账号邮箱和额度，`codex_windows.json` 只存窗口 token 统计和归属哈希，不存邮箱和令牌）。不想联网查询可以在设置里关掉「Codex 实时额度」，只读本机会话日志；不想读取切换工具里的账号，把 `settings.json` 的 `codex_other_accounts` 设为 `false`。
 - Codex 满额估算（设置里的「Codex 满额估算（token / 美元）」，或 `settings.json` 的 `codex_dollar`）只读本机会话日志并按官方 API 价折算；可在 `settings.json` 用 `codex_prices` 覆盖或补充单价、用 `codex_fast_multiplier` 调整 Fast 档倍率。**局限**：网页版、云端任务或其他电脑的用量不在本机留日志，会让对应窗口的满额被估低；美元数值是按 API 价折算的等价算力，不是实际花费。
 - 只有打开「Codex 手动切号」并点按钮时，小组件才会改写 `auth.json`。保存的登录信息用 Windows DPAPI 加密放在数据目录的 `codex_vault`，绑定当前 Windows 用户：文件被拷走也解不开，但以你的身份运行的程序可以解密。正在使用的 `auth.json` 仍是 Codex 自己的明文文件。令牌不会上传到除 OpenAI 以外的地方，也不会出现在 `/status.json` 里。切号只是省去重新登录，请遵守 OpenAI 的条款，不要用它规避用量限制或与他人共用账号。
@@ -153,9 +154,9 @@ app/
   tray.py          托盘图标、右键菜单、系统通知
   settings.py      设置、自动识别、开机自启
   paths.py         资源与数据目录
-  providers/       每个数据来源一个模块（claude / codex / local / gpu），codex_switch.py 是手动切号，lmctl.py 是本地模型加载 / 切换，basalt.py 是 Basalt 的采集和加载 / 切换 / 卸载
+  providers/       每个数据来源一个模块（claude / codex / antigravity / local / gpu），codex_switch.py 是手动切号，lmctl.py 是本地模型加载 / 切换，basalt.py 是 Basalt 的采集和加载 / 切换 / 卸载
   ui/index.html    界面（含中英文案）
-tests/             切号、任务栏、本地模型切换和 Basalt 的测试
+tests/             各数据来源、切号、任务栏、设置和本地模型切换的测试
 ```
 
 想加新的数据来源：在 `providers/` 里写一个带 `detect()` 和采集类的模块，再在 `settings.py` 和界面里注册即可。

@@ -3,7 +3,7 @@
 每个版本的说明会自动出现在 GitHub Release 页面上。
 Each section below becomes the notes of the matching GitHub release.
 
-## v1.2.6 — 2026-12-21
+## v1.2.6 — 2026-12-24
 
 **新增**
 
@@ -15,6 +15,7 @@ Each section below becomes the notes of the matching GitHub release.
 
 **改动**
 
+- Codex 切号列表里，周额度显示 0% 时同一行的 5h 数字也标红：周额度用完后 5h 剩多少都用不了，原来仍按 5h 自己的余量显示，容易误解。周额度重置后恢复。
 - 检测更准确：找到了 Claude Code 命令行但没登录时显示「已安装 Claude Code 但未登录」；只有 Claude 桌面版日志、没装命令行时说明需要安装 Claude Code 并登录，并给安装说明链接。文案里写明 Claude 桌面版的登录不算。
 - Claude 的错误提示去掉了「在终端运行 claude 后输入 /login」这类说明，改由下面的「登录」一行处理。
 - Basalt 的「卸载」改为只卸模型（`/v1/unload`），服务继续开着，下次请求时 Basalt 会自动加载；以前是停掉整个服务。
@@ -22,6 +23,7 @@ Each section below becomes the notes of the matching GitHub release.
 
 **修复**
 
+- 桌面模式下几个来源全开时，展开的卡片顶栏放不下，本地模型速度和右侧小圆点会被切掉。现在卡片会按顶栏的宽度变宽。
 - Basalt 改用 `dual.ps1` 启动后，今日 token 和「最近一次」不再更新：现在能找到 `logs\dual-<端口>-*.out.log` 和 `dual-<端口>.json` 里记的当前日志，并按新版日志的格式统计（真实的输出 token 和速度在 `done` 行里），之前漏掉的会补上。别的端口上的测试实例不算。
 - Basalt 模型列表里的大小不再错拿另一个模型文件的大小。
 - Basalt 的今日 token 不再把小组件关着时写完的旧日志算进今天：之前只读了一半的日志，剩下的部分按它最后写入的那天记。
@@ -34,11 +36,13 @@ Each section below becomes the notes of the matching GitHub release.
 - Hovering the Claude card title shows the plan (e.g. "Plan: Pro").
 - **Antigravity limits and tokens**: a new Antigravity row shows the Gemini group and the Claude · GPT group, each with its 5-hour limit left, reset countdown, weekly limit left, and tokens today / in total. Limits are read, read-only, from Antigravity's own background service on your PC (no internet, no extra sign-in): they update every minute while Antigravity is open, and the last reading is shown with its time when it's closed. Tokens are read only from Antigravity's local conversation databases (changes not yet written back from the WAL included) and assigned to the two groups by model; for a model it doesn't know yet, the widget asks the local service once which group it belongs to. The pill, the taskbar strip ("AG" in the ring style) and the tray (a 4th icon) show the Gemini group first, so a used-up Claude · GPT group no longer pulls them to 0%; the card and the hover text show both groups. When Claude or Codex is almost out, Antigravity is suggested first if it has room; when an Antigravity group is almost out, the other group, the local model or Claude / Codex is suggested. Settings → Show has a new row, marked "new" when Antigravity is detected.
 - **Codex full-quota estimate**: when you expand an account in the switch list, the `5h` / `week` rows show, after the countdown, roughly how many tokens a full window holds and what that comes to at official API list prices (`≈tokens/$`, with the Fast tier at its multiplier). Hover the countdown line in the main card, an account row or an expanded row to see how it was estimated (a range from this window, or the median of recent windows or of windows on the same plan). It only reads local session logs: usage on the web, in cloud tasks or on other PCs isn't counted, which makes the estimate low, and the dollars are equivalent compute at API prices, not what you actually pay. Turn it off in Settings ("Codex full-quota estimate (tokens / USD)", `codex_dollar` in `settings.json`); `codex_prices` overrides or adds prices and `codex_fast_multiplier` sets the Fast multiplier (default 2). Window stats for the last 60 days are kept in `codex_windows.json` with short hashes only, no emails or tokens, so the medians survive when session logs are compacted.
+- In the Codex switch list, when the weekly limit shows 0% the 5h number in the same row is red too: with the week used up, what's left of the 5-hour limit can't be used. It goes back to normal when the weekly limit resets.
 - Detection is more precise: with the CLI found but not logged in it says "Claude Code installed but not logged in"; with only Claude desktop logs and no CLI it says the CLI must be installed and logged in, with an install link. The texts note that the Claude desktop app login doesn't count.
 - Claude error messages no longer tell you to run claude in a terminal and type /login; the "Log in" line handles that.
 - **Several Basalt models**: when Basalt's `dual.ps1` runs more than one model, the model list in the card and the right-click menu shows them all (from `/v1/models`) with each one's size and load state; click "Load" to switch (Basalt unloads the other first), with a progress percentage while it switches. If the server is off, the widget runs `dual.ps1 start` first and then loads the chosen model; older installs without `dual.ps1` still use `start.ps1`.
 - Basalt's "Unload" now only unloads the model (`/v1/unload`) and leaves the server running, so the next request loads it again; it used to stop the whole server.
 - After switching Codex accounts, Codex is reopened through AIProxyGuard's own proxy shortcut when AIProxyGuard is installed (an `installed` marker and `openai.lnk` in `%LOCALAPPDATA%\AIProxyGuard`); otherwise it starts from the Store entry as before.
+- Fixed: in desktop mode with every source on, the expanded card was too narrow for its header, cutting off the local model speed and the small dot on the right. The card now widens to fit the header.
 - Fixed: after Basalt moved to `dual.ps1`, today's tokens and the last reply stopped updating. The widget now finds `logs\dual-<port>-*.out.log` and the current log named in `dual-<port>.json`, and reads the new log format (the real output tokens and speed are on the `done` line); requests missed so far are counted. Test instances on other ports aren't counted.
 - Fixed: the Basalt model list no longer shows another model file's size.
 - Fixed: Basalt's tokens for today no longer include an old log that finished while the widget was closed; the unread rest of a half-read log counts toward the day it was last written.
