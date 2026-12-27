@@ -3,6 +3,20 @@
 每个版本的说明会自动出现在 GitHub Release 页面上。
 Each section below becomes the notes of the matching GitHub release.
 
+## v1.3.1 — 2026-12-27
+
+**修复**
+
+- 修复 Codex 自动切号后台续跑同时传入 `--sandbox workspace-write` 与 `--approve-for-me` 导致 `codex-cli` 参数互斥退出（`exit 2`）的问题，并增加旧版 CLI 审批参数自动回退（`--approve-for-me` → `--full-auto` → `--sandbox workspace-write`）。
+- 修复后台续跑失败时只截取 stderr 末行（如 `For more information, try '--help'.`）遮住真实报错的问题，优先提取有效错误行并将失败详情记录到 `debug.log`。
+- 修复续跑失败后无差别全量轮询所有账号导致界面卡顿数十秒的问题：`exit 2` 参数错误直接跳过轮询，其他失败仅按目标账号单独复核额度。
+
+**English**
+
+- Fixed a CLI flag conflict where background Codex auto-resume passed both `--sandbox workspace-write` and `--approve-for-me` (causing `codex-cli` to exit with code `2`), and added automatic fallback across approval flags (`--approve-for-me` → `--full-auto` → `--sandbox workspace-write`) for older CLI versions.
+- Fixed CLI error extraction showing only the last stderr line (e.g. `For more information, try '--help'.`) instead of the actual error line, and logged failure details to `debug.log`.
+- Fixed unnecessary full-account polling after a failed resume turn: `exit 2` flag errors now skip polling, and other failures only recheck the target account.
+
 ## v1.3.0 — 2026-12-27
 
 **新增**

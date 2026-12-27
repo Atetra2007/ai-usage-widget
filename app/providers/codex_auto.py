@@ -58,6 +58,10 @@ _REDACT_RULES = (
 _CLI_PATH_RE = re.compile(r"""CODEX_CLI_PATH\s*=\s*['"]([^'"]+)['"]""")
 _SAFE_ID_RE = re.compile(r"[^A-Za-z0-9._-]+")
 _DROP_ENV_KEYS = ("OPENAI_API_KEY", "CODEX_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY")
+_APPROVAL_FALLBACKS = ("--approve-for-me", "--full-auto", "--sandbox")
+_ERR_NOISE_RE = re.compile(r"^(?:usage:|for more information|tip:|try ['\"]?--help|codex(?:\.exe)?\s+exec\b)", re.I)
+_ERR_HEAD_RE = re.compile(r"^(?:error|fatal|exception|traceback|failed)\b[:\s]", re.I)
+_CLI_FLAG_ERR_RE = re.compile(r"unexpected argument|unknown (?:option|argument)|unrecognized|cannot be used with|found argument", re.I)
 
 
 def redact_text(text):
@@ -782,13 +786,13 @@ def find_codex_cli(codex_home=None, localappdata=None, running_exe=None, appx_fi
     return None
 
 
-def build_resume_args(cli_prefix, cwd, thread_id):
-    return [
-        *cli_prefix,
-        "exec",
-        "--sandbox",
-        "workspace-write",
-        "--approve-for-me",
+def build_resume_args(cli_prefix, cwd, thread_id, approval_flag="--approve-for-me"):
+    args = [*cli_prefix, "exec"]
+    if approval_flag == "--sandbox":
+        args.extend(["--sandbox", "workspace-write"])
+    elif approval_flag:
+        args.append(approval_flag)
+    args.extend([
         "--skip-git-repo-check",
         "--json",
         "-C",
@@ -796,7 +800,22 @@ def build_resume_args(cli_prefix, cwd, thread_id):
         "resume",
         str(thread_id),
         "-",
-    ]
+    ])
+    return args
+
+
+def _pick_cli_error(out_errs, err_lines):
+    if out_errs:
+        return _clip(out_errs[-1], 200)
+    if not err_lines:
+        return ""
+    for ln in err_lines:
+        if _ERR_HEAD_RE.match(ln):
+            return _clip(ln, 200)
+    useful = [ln for ln in err_lines if not _ERR_NOISE_RE.match(ln)]
+    if useful:
+        return _clip(useful[-1], 200)
+    return _clip(err_lines[0], 200)
 
 
 def _terminate_tree(proc):
@@ -821,9 +840,7 @@ def _terminate_tree(proc):
             pass
 
 
-def run_cli_resume(cli_prefix, cwd, thread_id, prompt, cancel_event, on_step=None):
-    """执行一次 codex exec resume（不常驻），流式解析进度并支持及时取消进程树。"""
-    args = build_resume_args(cli_prefix, cwd, thread_id)
+def _run_cli_once(args, cwd, prompt, cancel_event, on_step=None):
     env = os.environ.copy()
     for k in _DROP_ENV_KEYS:
         env.pop(k, None)
@@ -924,11 +941,31 @@ def run_cli_resume(cli_prefix, cwd, thread_id, prompt, cancel_event, on_step=Non
         combined = " ".join(out_errs + err_lines)
         if combined and RATE_LIMIT_RE.search(combined):
             res["rate_limited"] = True
-        if out_errs:
-            res["error"] = out_errs[-1]
-        elif err_lines:
-            res["error"] = _clip(err_lines[-1], 200)
-    return res
+        res["error"] = _pick_cli_error(out_errs, err_lines)
+    return res, err_lines
+
+
+def run_cli_resume(cli_prefix, cwd, thread_id, prompt, cancel_event, on_step=None):
+    """执行一次 codex exec resume（不常驻），流式解析进度、兼容旧版审批参数并支持及时取消进程树。"""
+    last_res = None
+    for i, flag in enumerate(_APPROVAL_FALLBACKS):
+        args = build_resume_args(cli_prefix, cwd, thread_id, approval_flag=flag)
+        res, err_lines = _run_cli_once(args, cwd, prompt, cancel_event, on_step=on_step)
+        last_res = res
+        has_next = (i + 1) < len(_APPROVAL_FALLBACKS)
+        err_text = " ".join(err_lines)
+        if (
+            has_next
+            and res["exit_code"] == 2
+            and not res["completed"]
+            and not res["cancelled"]
+            and res["steps"] == 0
+            and flag in err_text
+            and _CLI_FLAG_ERR_RE.search(err_text)
+        ):
+            continue
+        return res
+    return last_res
 
 
 # ---------------------------------------------------------------- 状态机
@@ -1188,6 +1225,14 @@ class CodexAutoSwitcher:
         except TypeError:
             return self.cli_finder(self.codex_home)
 
+    def _poll_now(self, keys=None):
+        if keys is not None:
+            try:
+                return self.poll_now(keys)
+            except TypeError:
+                pass
+        return self.poll_now()
+
     def _execute_cycle(self):
         desktop_suppressed = False
         failed_ids = set()
@@ -1369,9 +1414,9 @@ class CodexAutoSwitcher:
                     return
 
                 rate_limited = bool(res.get("rate_limited"))
-                if not rate_limited and not res.get("completed") and res.get("exit_code") != 0:
+                if not rate_limited and not res.get("completed") and res.get("exit_code") not in (0, 2):
                     try:
-                        self.poll_now()
+                        self._poll_now([target["id"]])
                     except Exception:
                         pass
                     cur_after, by_id_after = self._accounts_ctx()
@@ -1412,6 +1457,7 @@ class CodexAutoSwitcher:
                 self._safe_launch()
                 desktop_suppressed = False
                 err_txt = _clip(res.get("error") or f"exit {res.get('exit_code')}", 160)
+                self.log_debug(f"codex auto: resume failed on {tlabel} (exit={res.get('exit_code')}, steps={res.get('steps')}): {err_txt}")
                 cur_after, by_id_after = self._accounts_ctx()
                 ex_after = exhausted_key(by_id_after.get(target["id"]) or cur_after, self.now_fn())
                 with self.lock:

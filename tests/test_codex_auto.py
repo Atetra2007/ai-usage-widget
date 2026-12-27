@@ -355,6 +355,56 @@ class CliHelpers(unittest.TestCase):
             self.assertEqual(res["steps"], 2)
             self.assertEqual(steps, [1, 2])
 
+    def test_build_resume_args_no_sandbox_conflict_and_fallbacks(self):
+        a_default = ca.build_resume_args(["codex.exe"], r"D:\proj", "tid-1")
+        self.assertIn("--approve-for-me", a_default)
+        self.assertNotIn("--sandbox", a_default)
+        self.assertEqual(a_default[-3:], ["resume", "tid-1", "-"])
+
+        a_full = ca.build_resume_args(["codex.exe"], r"D:\proj", "tid-1", approval_flag="--full-auto")
+        self.assertIn("--full-auto", a_full)
+        self.assertNotIn("--approve-for-me", a_full)
+        self.assertNotIn("--sandbox", a_full)
+
+        a_sb = ca.build_resume_args(["codex.exe"], r"D:\proj", "tid-1", approval_flag="--sandbox")
+        self.assertIn("--sandbox", a_sb)
+        self.assertIn("workspace-write", a_sb)
+        self.assertNotIn("--approve-for-me", a_sb)
+
+    def test_run_cli_resume_extracts_clap_error_and_falls_back_for_older_cli(self):
+        with tempfile.TemporaryDirectory() as d:
+            # 场景 1：旧版 CLI 不认识 --approve-for-me，自动回退 --full-auto 成功
+            fallback_cli = os.path.join(d, "fallback_cli.py")
+            with open(fallback_cli, "w", encoding="utf-8") as f:
+                f.write(
+                    "import json, sys\n"
+                    "args = sys.argv[1:]\n"
+                    "if '--approve-for-me' in args:\n"
+                    "    sys.stderr.write(\"error: unexpected argument '--approve-for-me' found\\n\\nUsage: codex exec [OPTIONS]\\n\\nFor more information, try '--help'.\\n\")\n"
+                    "    sys.exit(2)\n"
+                    "assert '--full-auto' in args\n"
+                    "assert '--sandbox' not in args\n"
+                    "sys.stdin.read()\n"
+                    "print(json.dumps({'type': 'turn.completed'}), flush=True)\n"
+                )
+            res_ok = ca.run_cli_resume([sys.executable, fallback_cli], d, "tid-1", "continue", threading.Event())
+            self.assertEqual(res_ok["exit_code"], 0)
+            self.assertTrue(res_ok["completed"])
+            self.assertEqual(res_ok["error"], "")
+
+            # 场景 2：始终报非 flag 回退的 Clap 错误时，应提取真实 error 行而非尾注
+            err_cli = os.path.join(d, "err_cli.py")
+            with open(err_cli, "w", encoding="utf-8") as f:
+                f.write(
+                    "import sys\n"
+                    "sys.stderr.write(\"error: bad session\\n\\nUsage: codex exec [OPTIONS]\\n\\nFor more information, try '--help'.\\n\")\n"
+                    "sys.exit(2)\n"
+                )
+            res_err = ca.run_cli_resume([sys.executable, err_cli], d, "tid-1", "continue", threading.Event())
+            self.assertEqual(res_err["exit_code"], 2)
+            self.assertFalse(res_err["completed"])
+            self.assertEqual(res_err["error"], "error: bad session")
+
 
 class AutoStateMachine(unittest.TestCase):
     def setUp(self):
@@ -585,6 +635,30 @@ class AutoStateMachine(unittest.TestCase):
         self.assertEqual(self.launches, 1)
         self.assertIn("boom", self.auto.status()["error"])
 
+    def test_error_exit_code_2_skips_poll_and_exit_1_polls_target_only(self):
+        poll_calls = []
+        self.auto.poll_now = lambda keys=None: poll_calls.append(keys)
+        self.opts["countdown"] = 0
+
+        # exit 2：参数错误不触发多余的 poll_now
+        self.runner_fn = lambda *a: {"exit_code": 2, "completed": False, "rate_limited": False, "steps": 0, "error": "error: bad arg", "cancelled": False}
+        self.auto.tick()
+        self.assertTrue(_wait_until(lambda: self.auto.status()["state"] == "idle"))
+        self.assertEqual(poll_calls, [None])  # 仅 _execute_cycle 开始时的无参 poll_now
+
+        # exit 1：失败复核只查当前目标号 [target_id]
+        poll_calls.clear()
+        self.clock += 61
+        self.accounts[0] = _mk_acc("t1", h5_used=100, wk_used=20, ts=self.clock, current=True)
+        self.accounts[1] = _mk_acc("t2", h5_used=10, wk_used=20, ts=self.clock)
+        self.accounts[2] = _mk_acc("t3", h5_used=30, wk_used=40, ts=self.clock)
+        self._do_switch("t1")
+        self.auto.dismiss()
+        self.runner_fn = lambda *a: {"exit_code": 1, "completed": False, "rate_limited": False, "steps": 0, "error": "boom", "cancelled": False}
+        self.auto.tick()
+        self.assertTrue(_wait_until(lambda: self.auto.status()["state"] == "idle"))
+        self.assertEqual(poll_calls, [None, ["t2"]])
+
     def test_auto_captures_running_codex_before_closing(self):
         managed = os.path.join(self.base, "appdata", "local", "openai", "codex", "bin", "h1", "codex.exe")
         os.makedirs(os.path.dirname(managed), exist_ok=True)
@@ -685,7 +759,28 @@ class Integration(unittest.TestCase):
         with patch.object(c, "poll") as m_poll:
             c.poll_now([P_codex.key_id(k)])
             self.assertEqual(c.next_poll[k], 0)
-            m_poll.assert_called_once()
+            m_poll.assert_called_once_with(only={P_codex.key_id(k)})
+
+    def test_poll_now_with_keys_only_queries_requested_account(self):
+        root = tempfile.mkdtemp(prefix="aiw-col-only-")
+        self.addCleanup(shutil.rmtree, root, True)
+        c = P_codex.CodexCollector(os.path.join(root, "sessions"), FileCache(os.path.join(root, "c.json")), History(os.path.join(root, "h.json")), root, lambda: {"live": True})
+        id_a = P_codex.identity(json.loads(_auth("a@x.test", "ws-a").decode()))
+        id_b = P_codex.identity(json.loads(_auth("b@x.test", "ws-b").decode()))
+        c.current = id_a
+        c.found = {id_a["key"]: id_a, id_b["key"]: id_b}
+        c.found_at = time.time()
+        c._found_cfg = (True, ())
+        c.kick()  # 模拟切号后所有账号的 next_poll 都被清空
+        queried = []
+
+        def fake_fetch(ident):
+            queried.append(ident["account_id"])
+            return {"plan_type": "team", "rate_limit": {"primary_window": {"used_percent": 10, "window_duration_mins": 300, "resets_at": time.time() + 3600}}}
+
+        with patch.object(P_codex, "fetch_usage", side_effect=fake_fetch):
+            c.poll_now([P_codex.key_id(id_a["key"])])
+        self.assertEqual(queried, ["ws-a"])
 
     def test_manual_switch_blocked_when_auto_busy_and_settings_clamp(self):
         root = tempfile.mkdtemp(prefix="aiw-api-ex-")

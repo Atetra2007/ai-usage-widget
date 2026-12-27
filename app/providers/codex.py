@@ -1246,7 +1246,7 @@ class CodexCollector:
         return out
 
     # ---- 官方额度接口（后台线程每 15 秒调一次，按账号控制频率）
-    def poll(self):
+    def poll(self, only=None):
         o = self.opts() or {}
         if not o.get("live", True):
             return
@@ -1257,6 +1257,8 @@ class CodexCollector:
         cur = self.current["key"] if self.current else None
         changed = False
         for key, ident in self._targets().items():
+            if only is not None and key not in only and key_id(key) not in only:
+                continue
             h = _tok_hash(ident["token"])
             if self.tok.get(key) != h:  # 令牌换了（刷新 / 重新登录）：马上再查
                 self.tok[key] = h
@@ -1318,6 +1320,7 @@ class CodexCollector:
         self._discover()
         t = now()
         cur = self.current["key"] if self.current else None
+        wanted = None
         if keys is not None:
             wanted = {str(k) for k in keys}
             for k in self._targets():
@@ -1327,7 +1330,7 @@ class CodexCollector:
             for k in self._targets():
                 if k == cur or (k in self.vault_keys and t - self.api_at.get(k, 0) >= 300):
                     self.next_poll[k] = 0
-        self.poll()
+        self.poll(only=wanted)
         return self.state
 
     def forget(self, sid):
