@@ -3,6 +3,22 @@
 每个版本的说明会自动出现在 GitHub Release 页面上。
 Each section below becomes the notes of the matching GitHub release.
 
+## v1.3.0 — 2026-12-27
+
+**新增**
+
+- **Codex 额度用尽自动切号（仅 Codex，默认关闭）**：设置 →「Codex 手动切号」下新增「额度用尽自动切号（仅 Codex）」和「切号后后台自动续跑原对话」。检测到当前账号 5 小时或周剩余额度为 0%（且未过重置时间）时，倒计时提示（支持「立即切换」或「取消」，取消后同一窗口不再重复触发），自动从已保存、令牌有效且双窗口均 > 0% 的身份中挑选综合余量最高的一个切换；单轮自动按已保存账号数量适配（无论 2 个还是 10 个以上，每个身份单轮最多切一次、防回跳；也可在 `settings.json` 用 `codex_auto_max_hops` 设固定上限），少于 2 个已保存账号时自动提示并暂停；内置冷却时间、全部用尽自动停止并通知、以及手动切号互斥保护（检测到 Cockpit Tools、外部 `codex` 命令行或未保存登录时暂停拦截）。
+- **切号前零消耗进度保存**：剩余额度 ≤ 5% 时静默预存一份兜底快照，0% 切号前再更新一次最终快照；纯本地整合已有断点（如本机 `resume.sqlite3`）、项目 `PROGRESS.md`、`git status / diff --stat` 与活跃对话末尾摘要，自动脱敏常见令牌 / 密钥后原子写入数据目录 `codex_handoffs/`（保留最近 20 份，不写入用户项目目录，也不消耗旧号任何 token）。
+- **复用桌面端自带 `codex.exe` 后台自动续跑**：无需用户另装 Node.js / npm 版 Codex CLI。小组件按优先级自动探测可用入口（AIProxyGuard 专用代理 → 关窗前捕获的桌面端运行中 `codex.exe` → `%LOCALAPPDATA%\OpenAI\Codex\bin\*\codex.exe` → `config.toml` 的 `CODEX_CLI_PATH` → 用户注册表中的商店版应用包路径 → `PATH`），在后台沿原对话执行单轮 `codex exec resume`（移除 API Key 环境变量避免误走 API 计费）并带上精简进度摘要引导新号跳过已完成步骤；本轮跑完或点「停止」后立即退出并重新打开 Codex 桌面端，中途再次耗尽可链式切往下一个可用身份。找不到 `codex.exe` 或关闭续跑开关时，自动退化为仅保存进度并切号重开桌面端。
+- **耗尽检测加速**：Codex 日志中当前账号出现 ≥ 95% 的额度快照时，会按短节流提前触发实时额度接口复核，切号前也会再次即时核实，避免苦等常规轮询或因过时快照误切。
+
+**English**
+
+- **Auto-switch on exhausted Codex limits (Codex only, off by default)**: Settings → Manual Codex account switching now adds "Auto-switch when limit hits 0% (Codex only)" and "Auto-resume thread in background CLI". When the active account's 5-hour or weekly limit reaches 0% (before its reset time), a countdown banner appears ("Switch now" / "Cancel", suppressing repeat triggers for the same window after cancelling) and switches to the saved identity with the most headroom across both windows. Scales automatically to however many accounts are saved (2, 5, 10+, trying each saved account at most once per chain without bouncing back; override with `codex_auto_max_hops` in `settings.json`), and pauses with a hint when fewer than 2 accounts are saved. Includes cooldown, stop-and-notify when every saved identity is exhausted, and mutual exclusion with manual switching (pauses if Cockpit Tools, an external `codex` CLI, or an unsaved login is present).
+- **Zero-token local progress saving before switching**: pre-saves a snapshot at 5% left and updates it before switching at 0%, combining any local checkpoint (such as `resume.sqlite3`), project `PROGRESS.md`, `git status / diff --stat`, and the tail of the active conversation. Secrets/tokens are redacted and written atomically to `codex_handoffs/` in the data folder (keeps the latest 20, never writes into project folders, and spends no tokens on the old account).
+- **Background auto-resume using the desktop app's built-in `codex.exe`**: no separate Node.js / npm Codex CLI install required. The widget probes executables in order (AIProxyGuard proxy route → running desktop `codex.exe` captured before closing → `%LOCALAPPDATA%\OpenAI\Codex\bin\*\codex.exe` → `CODEX_CLI_PATH` in `config.toml` → Store package path from HKCU registry → `PATH`), runs a single `codex exec resume` turn on the original thread (with API-key env vars stripped so it stays on subscription auth) using the compact handoff summary, then exits immediately and reopens the Codex desktop app. If the next account also hits a limit mid-turn, it saves and chains to the next saved identity. When no `codex.exe` is found or auto-resume is off, it falls back cleanly to saving progress, switching, and reopening the desktop app.
+- **Faster exhaustion detection**: when local Codex logs report ≥ 95% usage on the active account, the widget triggers an immediate throttled live-API recheck and re-verifies again right before switching.
+
 ## v1.2.6 — 2026-12-24
 
 **新增**

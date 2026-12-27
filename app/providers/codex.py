@@ -41,6 +41,7 @@ SAME = 150             # 秒：同一个窗口在不同请求里报的重置时�
 MAX_SHOWN = 4          # 界面上最多显示几个账号
 DISCOVER_EVERY = 600   # 多久重新找一次切换工具保存的账号
 URGENT_EVERY = 60      # 秒：日志跟登录的号对不上时，同一个号最快多久请接口确认一次
+EXHAUST_URGENT_EVERY = 20  # 秒：当前号日志显示额度>=95%时，最快多久请接口紧急复核一次
 
 # 切换工具常把其他账号的登录信息放在这些地方（只读；找不到也没关系，只是其他号没法实时查询）
 TOOL_HOME_DIRS = (".codex-switch", ".codex_switch", ".codex-switcher", ".codex-accounts", ".codex_accounts",
@@ -1164,6 +1165,25 @@ class CodexCollector:
         st.update(k, ts, w, "log", plan)
         if not k.startswith("anon:"):
             self.wins.tag_w(w, key_id(k), plan or st.accs[k].get("plan"))
+        cur = self.current["key"] if self.current else None
+        if cur and k == cur and any(_live(x) and (x.get("used") or 0) >= 95 for x in w.values()):
+            self._urgent_exhaust(k, ts)
+
+    def _urgent_exhaust(self, key, ts):
+        """当前号日志出现接近或达到 100% 的额度快照时，短节流触发接口紧急复核。"""
+        if key is None or not (self.opts() or {}).get("live", True):
+            return False
+        if self.api_at.get(key, 0) >= ts:
+            return False
+        ident = self._targets().get(key)
+        if not ident or (ident.get("exp") and ident["exp"] < now() + 30):
+            return False
+        t = now()
+        if t - self.urgent.get(("ex", key), 0) >= EXHAUST_URGENT_EVERY:
+            self.urgent[("ex", key)] = t
+            self.next_poll[key] = 0
+            return True
+        return False
 
     def _unverified(self, key, ts):
         """接口还没在这条快照之后查过这个号：请后台尽快查一次（同一个号最多 URGENT_EVERY 秒一次），返回 True。
@@ -1287,6 +1307,28 @@ class CodexCollector:
     def kick(self):
         self.next_poll.clear()
         self.found_at = 0
+
+    def poll_now(self, keys=None):
+        """立即向官方额度接口复核指定账号（或当前号与较久未查的保存号）。"""
+        o = self.opts() or {}
+        if not o.get("live", True):
+            return self.state
+        if self.current is None:
+            self._read_current()
+        self._discover()
+        t = now()
+        cur = self.current["key"] if self.current else None
+        if keys is not None:
+            wanted = {str(k) for k in keys}
+            for k in self._targets():
+                if k in wanted or key_id(k) in wanted:
+                    self.next_poll[k] = 0
+        else:
+            for k in self._targets():
+                if k == cur or (k in self.vault_keys and t - self.api_at.get(k, 0) >= 300):
+                    self.next_poll[k] = 0
+        self.poll()
+        return self.state
 
     def forget(self, sid):
         """切号里删掉了一个身份：额度记录也一起删，界面上不再显示它。其他切换工具里还存着的话下次扫描会再出现。"""

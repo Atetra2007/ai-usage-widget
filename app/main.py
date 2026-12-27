@@ -21,13 +21,14 @@ from providers import antigravity as P_antigravity  # noqa: E402
 from providers import basalt as P_basalt  # noqa: E402
 from providers import claude as P_claude  # noqa: E402
 from providers import codex as P_codex  # noqa: E402
+from providers import codex_auto as P_auto  # noqa: E402
 from providers import codex_switch as P_switch  # noqa: E402
 from providers import gpu as P_gpu  # noqa: E402
 from providers import local as P_local  # noqa: E402
 from providers import lmctl as P_lmctl  # noqa: E402
 from providers.common import FileCache, History  # noqa: E402
 
-VERSION = "1.2.6"
+VERSION = "1.3.0"
 TITLE = "AI Usage Widget"
 IS_WIN = sys.platform == "win32"
 DATA = paths.data_dir()
@@ -39,6 +40,26 @@ TRAY_HINT = {  # 第一次换到仅托盘模式时弹的通知：Win11 默认把
            "Settings → Personalization → Taskbar → Other system tray icons.")}
 CLAUDE_LOGIN_OK = {"zh": ("Claude Code 已登录", "订阅额度马上就会显示。"),
                    "en": ("Claude Code is logged in", "Your subscription limits will show in a moment.")}
+CODEX_AUTO_NOTES = {
+    "zh": {
+        "countdown": ("Codex 额度已用尽", "{1} 秒后自动切换到 {0}（可在卡片里取消）"),
+        "switched": ("Codex 已自动切换到 {0}", "进度已保存，桌面端已重新打开。"),
+        "resuming": ("Codex 正在后台续跑", "已切换到 {0}，正在沿原对话继续。"),
+        "completed": ("Codex 自动续跑已完成", "由 {0} 完成，已重新打开桌面端。"),
+        "stopped": ("Codex 自动续跑已停止", "进度已保存，已重新打开桌面端。"),
+        "exhausted": ("Codex 所有已保存账号额度已用尽", "进度已保存，等待额度重置后再继续。"),
+        "error": ("Codex 自动切号遇到问题", "{1}"),
+    },
+    "en": {
+        "countdown": ("Codex limit reached", "Switching to {0} in {1}s (cancel in card)"),
+        "switched": ("Switched Codex to {0}", "Progress saved and desktop app reopened."),
+        "resuming": ("Codex resuming in background", "Switched to {0}, continuing the thread."),
+        "completed": ("Codex resume finished", "Completed on {0}; desktop app reopened."),
+        "stopped": ("Codex resume stopped", "Progress saved and desktop app reopened."),
+        "exhausted": ("All saved Codex limits reached", "Progress saved; waiting for reset."),
+        "error": ("Codex auto-switch error", "{1}"),
+    },
+}
 CLAUDE_SETUP_URL = "https://docs.claude.com/en/docs/claude-code/setup"
 
 
@@ -87,6 +108,19 @@ class Engine:
         self.switch = P_switch.CodexSwitcher(P_codex.codex_home(), os.path.join(DATA, "codex_vault"),
                                              on_error=lambda: log_error("codex switch: carry projects"))
         self.codex = P_codex.CodexCollector(P_codex.default_dir(), self.cache, self.history, DATA, self._codex_opts)
+        self._notify_cb = None
+        self.codex_auto = P_auto.CodexAutoSwitcher(
+            self.switch,
+            P_codex.codex_home(),
+            DATA,
+            get_codex_state=lambda: self.codex.state,
+            get_opts=self._codex_auto_opts,
+            poll_now=self.codex.poll_now,
+            kick=self.kick,
+            notify=self._codex_auto_notify,
+            log_debug=log_debug,
+            log_error=log_error,
+        )
         self.antigravity = P_antigravity.AntigravityCollector(DATA, cache=self.cache, history=self.history)  # 只读本机 Antigravity 服务与本地会话用量
         self._local_dirs = None
         self._local_key = None
@@ -164,6 +198,24 @@ class Engine:
                 "dollar": bool(self.st.get("codex_dollar", True)),
                 "prices": self.st.get("codex_prices") or {},
                 "fast_mult": self.st.get("codex_fast_multiplier", 2)}
+
+    def _codex_auto_opts(self):
+        return {
+            "switch_on": bool(self.on("codex") and self.st.get("codex_switch")),
+            "auto_switch": bool(self.st.get("codex_auto_switch", False)),
+            "auto_continue": bool(self.st.get("codex_auto_continue", True)),
+            "save_pct": self.st.get("codex_auto_save_pct", 5),
+            "countdown": self.st.get("codex_auto_countdown", 8),
+            "cooldown": self.st.get("codex_auto_cooldown", 60),
+            "max_hops": self.st.get("codex_auto_max_hops", 0),
+        }
+
+    def _codex_auto_notify(self, event, target="", detail=""):
+        if self._notify_cb:
+            self._notify_cb(event, target, detail)
+
+    def _codex_auto(self):
+        self.codex_auto.tick()
 
     def _codex_api(self):
         if self.on("codex"):
@@ -245,7 +297,8 @@ class Engine:
 
     def start(self):
         for name, iv, fn in (("slow", 15, self._slow), ("claude", 15, self._claude), ("codex_api", 15, self._codex_api),
-                             ("codex_tokens", 30, self.codex_tokens), ("antigravity", 15, self._antigravity), ("gpu", 2, self._gpu),
+                             ("codex_tokens", 30, self.codex_tokens), ("codex_auto", 1, self._codex_auto),
+                             ("antigravity", 15, self._antigravity), ("gpu", 2, self._gpu),
                              ("lmctl", 2, self._lm), ("detect", 60, self._detect), ("fast", 1, self._fast)):
             threading.Thread(target=self._loop, args=(name, iv, fn), daemon=True).start()
 
@@ -984,12 +1037,22 @@ class Api:
         ENGINE.lmctl.unload()
         return ENGINE.lmctl.build()
 
+    def _codex_auto_notify(self, event, target="", detail=""):
+        lang = self._tray_lang()
+        tpl = CODEX_AUTO_NOTES.get(lang, CODEX_AUTO_NOTES["zh"]).get(event)
+        if not tpl:
+            return
+        title, body = tpl[0].format(target, detail), tpl[1].format(target, detail)
+        self.notify("codex", title, body)
+
     # ---- Codex 手动切号（只给窗口用，不走 HTTP 接口）
     def switch_state(self):
         if not SETTINGS.get("codex_switch"):
             return {"enabled": False}
         try:
-            return ENGINE.switch.status()
+            st = ENGINE.switch.status()
+            st["auto"] = ENGINE.codex_auto.status()
+            return st
         except Exception:
             log_error("codex switch state")
             return {"enabled": False}
@@ -997,6 +1060,9 @@ class Api:
     def _switch_call(self, fn, *a):
         if not SETTINGS.get("codex_switch"):
             return {"ok": False, "error": "failed"}
+        if ENGINE.codex_auto.is_busy():
+            return {"ok": False, "error": "auto_busy"}
+        ENGINE.codex_auto.cancel_countdown()
         try:
             fn(*a)
         except P_switch.SwitchError as e:
@@ -1006,6 +1072,18 @@ class Api:
             return {"ok": False, "error": "failed"}
         ENGINE.kick()
         return {"ok": True}
+
+    def codex_auto_cancel(self):
+        return {"ok": ENGINE.codex_auto.cancel_countdown()}
+
+    def codex_auto_now(self):
+        return {"ok": ENGINE.codex_auto.switch_now()}
+
+    def codex_auto_stop(self):
+        return {"ok": ENGINE.codex_auto.stop_resuming()}
+
+    def codex_auto_dismiss(self):
+        return {"ok": ENGINE.codex_auto.dismiss()}
 
     def codex_switch(self, slot, close=False):
         return self._switch_call(ENGINE.switch.switch, str(slot), bool(close))
@@ -1041,6 +1119,7 @@ class Api:
         return r
 
     def quit(self):
+        ENGINE.codex_auto.shutdown()
         ENGINE.stop.set()
         if self._tray:
             self._tray.close()
@@ -1270,7 +1349,9 @@ def restart_self(api, why, env_count=None):
     except Exception:
         log_error("restart")
         return
-    ENGINE.stop.set()
+    if ENGINE is not None:
+        ENGINE.codex_auto.shutdown()
+        ENGINE.stop.set()
     if api._tray:  # 不删掉的话旧图标要等鼠标划过才消失
         api._tray.close()
     try:
@@ -1471,6 +1552,7 @@ def main():
     import webview
     ui = load_ui()
     api = Api()
+    ENGINE._notify_cb = api._codex_auto_notify
     W0, H0 = 240, 34
     x, y = ui.get("x"), ui.get("y")
     try:

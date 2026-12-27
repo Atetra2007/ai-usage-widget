@@ -39,6 +39,12 @@ DEFAULTS = {
     "codex_labels": {},         # 账号显示名，例如 {"me@example.com": "主号"}
     "codex_poll_seconds": 180,
     "codex_switch": False,      # 手动切号（只在点按钮时换 auth.json，见 providers/codex_switch.py）
+    "codex_auto_switch": False,     # 仅 Codex：5h 或周剩余 0% 时自动切号（依赖 codex_switch，默认关闭）
+    "codex_auto_continue": True,    # 自动切号后由后台 CLI 沿原对话续跑；关闭则只保存进度并切号重开桌面端
+    "codex_auto_save_pct": 5,       # 剩余 <= 该百分比时提前静默保存本地零消耗进度快照
+    "codex_auto_countdown": 8,      # 自动切号前倒计时秒数（支持取消）
+    "codex_auto_cooldown": 60,      # 两次非链式自动切号最小间隔秒数
+    "codex_auto_max_hops": 0,       # 单次连续自动切号上限（0 = 按已保存账号数量自动适配）
     "codex_dollar": True,       # Codex 5h / 周满额估算（token 与按官方 API 价折算的美元，只读本机日志）
     "codex_prices": {},         # 自定义或覆盖的模型单价：{"model": [输入, 缓存输入, 输出]}（USD / 1M token）
     "codex_fast_multiplier": 2, # Fast / priority 档位的计价倍率
@@ -60,7 +66,8 @@ DEFAULTS = {
 }
 
 # 允许界面修改的键
-EDITABLE = {"sources", "style", "mode", "lang", "claude_refresh", "codex_live", "codex_switch", "codex_dollar", "warn_percent", "danger_percent",
+EDITABLE = {"sources", "style", "mode", "lang", "claude_refresh", "codex_live", "codex_switch",
+            "codex_auto_switch", "codex_auto_continue", "codex_dollar", "warn_percent", "danger_percent",
             "snap_distance", "snap_margin", "hide_on_fullscreen", "local_log_dirs", "seen",
             "display", "taskbar_style", "taskbar_open", "tray_icon"}
 
@@ -142,8 +149,20 @@ class Settings:
                 elif (k == "display" and v not in DISPLAYS) or (k == "taskbar_style" and v not in TB_STYLES) \
                         or (k == "taskbar_open" and v not in ("click", "hover")):
                     continue
-                elif k in ("tray_icon", "codex_dollar"):
+                elif k in ("tray_icon", "codex_dollar", "codex_auto_switch", "codex_auto_continue"):
                     v = bool(v)
+                elif k in ("codex_auto_save_pct", "codex_auto_countdown", "codex_auto_cooldown", "codex_auto_max_hops"):
+                    bounds = {
+                        "codex_auto_save_pct": (1, 30),
+                        "codex_auto_countdown": (0, 60),
+                        "codex_auto_cooldown": (10, 3600),
+                        "codex_auto_max_hops": (0, 100),
+                    }
+                    lo, hi = bounds[k]
+                    try:
+                        v = max(lo, min(hi, int(v)))
+                    except Exception:
+                        continue
                 elif k in ("warn_percent", "danger_percent", "snap_distance", "snap_margin"):
                     try:
                         v = max(0, min(100 if "percent" in k else 400, int(v)))

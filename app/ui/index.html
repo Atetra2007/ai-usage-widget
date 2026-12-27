@@ -367,6 +367,9 @@ body.m-tb #strip:hover,body.m-tb.open #strip{background:var(--hover)}
       <div class="opt fold hide" id="swSetHead"><span data-t="sw_saved"></span><span class="fv" id="swSetN"></span></div>
       <div class="sls hide" id="swSetList"></div>
       <div class="opt hide" id="swAddRow"><span data-t="sw_add_hint"></span><button class="pri" id="bSwAdd" data-t="sw_add"></button></div>
+      <div class="opt hide" id="swAutoRow"><span data-t="opt_codex_auto"></span><span class="sw" id="oAutoSwitch"></span></div>
+      <div class="opt hide" id="swAutoContRow"><span data-t="opt_codex_auto_cont"></span><span class="sw" id="oAutoContinue"></span></div>
+      <p class="note hide" id="swAutoNote" data-t="codex_auto_note"></p>
       <div class="opt"><span data-t="opt_autostart"></span><span class="sw" id="oAuto"></span></div>
       <div class="opt"><span data-t="opt_fullscreen"></span><span class="sw" id="oFull"></span></div>
       <div class="opt" id="marginRow"><span data-t="opt_margin"></span><span class="step"><button id="mMinus">−</button><span id="mVal"></span><button id="mPlus">+</button></span></div>
@@ -404,7 +407,14 @@ zh:{setup_hint:'点这里设置',empty:'还没有选择要显示的内容。',op
  a_switch:'{0} 快用完了，{1} 还剩 {2}%，可以切过去',
  opt_codex_switch:'Codex 手动切号',opt_codex_dollar:'Codex 满额估算（token / 美元）',est_full:'{0} 满额 {1}',est_src_window:'本窗口，${0}～${1}',est_src_history:'近 {0} 个窗口中位数',est_src_plan:'同套餐 {0} 个窗口中位数',est_note:'按官方 API 价折算，仅供参考；只算本机日志',sw_used:'剩余',sw_week:'周',sw_wk:'周',sw_cur:'当前',sw_go:'切换',sw_save:'保存',sw_add:'添加身份',sw_add_hint:'登录另一个账号或空间',sw_busy:'处理中…',sw_ok:'确认',sw_no:'取消',sw_saved:'已保存的账号',sw_del:'删除',sw_del_ask:'删除 {0}？',sw_del_tip:'删掉保存的登录信息和额度记录，不影响 Codex 里正在用的号',sw_del_cur:'正在用的号不能删，先切到别的号',sw_e_delete_current:'正在用的号不能删，先切到别的号',
  sw_unsaved:'当前登录还没保存',sw_nologin:'请在 Codex 里登录，选好空间后回到这里保存',sw_auth:'当前不是 ChatGPT 登录，无法切换',sw_confirm:'要关闭 Codex，进行中的任务会中断',
- sw_e_cockpit:'请先退出 Cockpit Tools，它会和切号抢同一份令牌',sw_e_foreign:'还有 Codex 命令行在运行，请先结束它',sw_e_unsaved:'当前登录还没保存，请先保存',sw_e_auth_unknown:'当前不是 ChatGPT 登录，未改动',sw_e_close_failed:'Codex 没能关闭，未切换',sw_e_slot_unreadable:'这个身份读不出来，请重新登录一次',sw_e_no_login:'当前没有登录',sw_e_running:'Codex 正在运行',sw_e_failed:'操作失败，详见 error.log',sw_e_not_ready:'刚启动，稍等几秒再试',
+ sw_e_cockpit:'请先退出 Cockpit Tools，它会和切号抢同一份令牌',sw_e_foreign:'还有 Codex 命令行在运行，请先结束它',sw_e_unsaved:'当前登录还没保存，请先保存',sw_e_auth_unknown:'当前不是 ChatGPT 登录，未改动',sw_e_close_failed:'Codex 没能关闭，未切换',sw_e_slot_unreadable:'这个身份读不出来，请重新登录一次',sw_e_no_login:'当前没有登录',sw_e_running:'Codex 正在运行',sw_e_failed:'操作失败，详见 error.log',sw_e_not_ready:'刚启动，稍等几秒再试',sw_e_auto_busy:'正在自动切号或续跑中，请先停止',sw_e_need_more_slots:'至少需要保存 2 个账号才能自动切号',
+ opt_codex_auto:'额度用尽自动切号（仅 Codex）',opt_codex_auto_cont:'切号后后台自动续跑原对话',codex_auto_note:'剩 5% 时本机零消耗预存进度；剩 0% 倒计时后切到余量最高的已保存账号（数量不限）。开启续跑时由后台 CLI 沿原对话跑完本轮再重开桌面端；关闭则只保存进度并自动切号重开桌面端。',
+ sw_auto_cd:'{1}s 后自动切到 {0}',sw_auto_now:'立即切换',sw_auto_saving:'正在保存进度…',sw_auto_switching:'正在切换到 {0}…',
+ sw_auto_resuming:'{0} 后台续跑中 · {1}（第 {2} 步）',sw_auto_stop:'停止',sw_auto_retry:'重试',sw_auto_close:'关闭',
+ sw_auto_exhausted:'所有已保存账号额度已用尽（进度已保存）',sw_auto_saved:'已预存本机进度快照',
+ sw_auto_switched:'已自动切换到 {0}（进度已保存）',sw_auto_completed:'{0} 续跑完成，已重开桌面端',
+ sw_auto_stopped:'已停止续跑，已重开桌面端',sw_auto_err:'自动切号失败：{0}',sw_auto_blocked:'自动切号已暂停：{0}',
+ sw_auto_tb:'自动切号',sw_resuming_tb:'续跑 {0}',
  sw_refresh:'刷新全部令牌',sw_refresh_hint:'令牌快过期时会自动换新，正在用的号由 Codex 自己刷新',sw_refresh_ok:'已换新 {0} 个',sw_refresh_none:'没有需要换新的',sw_refresh_fail:'{0} 个没成功，稍后自动重试',sw_refresh_relogin:'{0} 个需要切过去重新登录',acc_relogin:'保存的登录已失效，切过去后需要重新登录',
  e_not_logged_in:'未登录 Claude Code',e_token_expired:'令牌已过期',e_refresh_failed:'令牌刷新失败',e_login_expired:'Claude Code 登录已过期',e_network:'网络错误，稍后重试',e_http:'额度接口 HTTP {0}',cl_hint:'登录 Claude Code 后显示订阅额度',cl_relogin:'重新登录 Claude Code 即可恢复',cl_tip:'额度来自 Claude Code 命令行的登录，Claude 桌面版的登录不算。点「登录」会打开一个命令行窗口和浏览器，在浏览器里授权即可',cl_login:'登录',cl_cancel:'取消',cl_waiting:'等待浏览器授权…',cl_failed:'登录没有完成，可以再试一次',cl_timeout:'等待超时，可以再试一次',cl_cli_missing:'没找到 Claude Code 命令行，已打开安装说明',cl_link:'登录',cl_plan:'套餐：{0}',
  lm_unloaded:'模型已卸载',lm_loading:'加载中 {0}',lm_unloading:'卸载中…',lm_loaded:'已加载',lm_took:'用时 {0} 秒',lm_load:'加载',lm_unload:'卸载',lm_err:'失败：{0}',lm_load_x:'加载 {0}',lm_ask:'正在生成，换成 {0} 会中断它',lm_swap:'换',lm_none:'LM Studio 里还没有模型',lm_listing:'读取模型列表…',
@@ -438,7 +448,14 @@ en:{setup_hint:'Click to set up',empty:'Nothing selected to show yet.',open_sett
  a_switch:'{0} is almost out — {1} has {2}% left, switch to it',
  opt_codex_switch:'Manual Codex account switching',opt_codex_dollar:'Codex full-quota estimate (tokens / USD)',est_full:'{0} full quota {1}',est_src_window:'this window, ${0}–${1}',est_src_history:'median of last {0} windows',est_src_plan:'median of {0} windows on this plan',est_note:'At official API prices, for reference only; local logs only',sw_used:'left',sw_week:'week',sw_wk:'wk',sw_cur:'current',sw_go:'Switch',sw_save:'Save',sw_add:'Add identity',sw_add_hint:'Sign in to another account or workspace',sw_busy:'working…',sw_ok:'Confirm',sw_no:'Cancel',sw_saved:'Saved accounts',sw_del:'Delete',sw_del_ask:'Delete {0}?',sw_del_tip:'Removes the saved login and its usage record; the account signed in to Codex is not affected',sw_del_cur:'The account in use can’t be deleted. Switch to another one first',sw_e_delete_current:'The account in use can’t be deleted. Switch to another one first',
  sw_unsaved:'Current login is not saved yet',sw_nologin:'Sign in to Codex, pick a workspace, then come back to save',sw_auth:'Not a ChatGPT login, cannot switch',sw_confirm:'This closes Codex and interrupts running tasks',
- sw_e_cockpit:'Quit Cockpit Tools first: it competes for the same tokens',sw_e_foreign:'A Codex CLI is still running, end it first',sw_e_unsaved:'Save the current login first',sw_e_auth_unknown:'Not a ChatGPT login, nothing changed',sw_e_close_failed:'Could not close Codex, nothing switched',sw_e_slot_unreadable:'This identity cannot be read, sign in again',sw_e_no_login:'Not signed in',sw_e_running:'Codex is running',sw_e_failed:'Failed, see error.log',sw_e_not_ready:'Just started, try again in a few seconds',
+ sw_e_cockpit:'Quit Cockpit Tools first: it competes for the same tokens',sw_e_foreign:'A Codex CLI is still running, end it first',sw_e_unsaved:'Save the current login first',sw_e_auth_unknown:'Not a ChatGPT login, nothing changed',sw_e_close_failed:'Could not close Codex, nothing switched',sw_e_slot_unreadable:'This identity cannot be read, sign in again',sw_e_no_login:'Not signed in',sw_e_running:'Codex is running',sw_e_failed:'Failed, see error.log',sw_e_not_ready:'Just started, try again in a few seconds',sw_e_auto_busy:'Auto-switch or resume is running; stop it first',sw_e_need_more_slots:'Save at least 2 accounts to use auto-switch',
+ opt_codex_auto:'Auto-switch when limit hits 0% (Codex only)',opt_codex_auto_cont:'Auto-resume thread in background CLI',codex_auto_note:'Pre-saves a local zero-token snapshot at 5% left; at 0% switches to the saved account with the most room (any number of accounts). With auto-resume on, the CLI finishes the turn on the same thread and reopens the desktop app; off only saves progress and reopens.',
+ sw_auto_cd:'Auto-switching to {0} in {1}s',sw_auto_now:'Switch now',sw_auto_saving:'Saving progress…',sw_auto_switching:'Switching to {0}…',
+ sw_auto_resuming:'Resuming on {0} · {1} (step {2})',sw_auto_stop:'Stop',sw_auto_retry:'Retry',sw_auto_close:'Dismiss',
+ sw_auto_exhausted:'All saved account limits used up (progress saved)',sw_auto_saved:'Local progress snapshot saved',
+ sw_auto_switched:'Auto-switched to {0} (progress saved)',sw_auto_completed:'Resumed on {0}; desktop reopened',
+ sw_auto_stopped:'Resume stopped; desktop reopened',sw_auto_err:'Auto-switch failed: {0}',sw_auto_blocked:'Auto-switch paused: {0}',
+ sw_auto_tb:'switching',sw_resuming_tb:'run {0}',
  sw_refresh:'Refresh all tokens',sw_refresh_hint:'Tokens are renewed automatically before they expire; Codex refreshes the account in use itself',sw_refresh_ok:'{0} renewed',sw_refresh_none:'Nothing to renew',sw_refresh_fail:'{0} failed, will retry automatically',sw_refresh_relogin:'{0} need to sign in again after switching',acc_relogin:'Saved login no longer works, sign in again after switching',
  e_not_logged_in:'Claude Code not logged in',e_token_expired:'token expired',e_refresh_failed:'token refresh failed',e_login_expired:'Claude Code login expired',e_network:'network error, retrying',e_http:'usage API HTTP {0}',cl_hint:'Log in to Claude Code to see subscription limits',cl_relogin:'Log in to Claude Code again to fix this',cl_tip:'Limits come from the Claude Code CLI login; the Claude desktop app login doesn’t count. Log in opens a console window and your browser; approve it in the browser',cl_login:'Log in',cl_cancel:'Cancel',cl_waiting:'Waiting for browser sign-in…',cl_failed:'Login didn’t finish, try again',cl_timeout:'Timed out, try again',cl_cli_missing:'Claude Code CLI not found, opened the install guide',cl_link:'Log in',cl_plan:'Plan: {0}',
  lm_unloaded:'model unloaded',lm_loading:'loading {0}',lm_unloading:'unloading…',lm_loaded:'loaded',lm_took:'took {0}s',lm_load:'Load',lm_unload:'Unload',lm_err:'failed: {0}',lm_load_x:'Load {0}',lm_ask:'Generating — switching to {0} interrupts it',lm_swap:'Switch',lm_none:'No models in LM Studio yet',lm_listing:'Reading models…',
@@ -605,8 +622,21 @@ function switchBox(st){
   const msg=swBusy?t('sw_busy'):swAsk?t('sw_confirm'):swErr?t('sw_e_'+swErr):SW.auth_unknown?t('sw_auth'):SW.no_login?t('sw_nologin'):SW.unsaved?t('sw_unsaved'):SW.cockpit?t('sw_e_cockpit'):'';
   const btns=swBusy?'':swAsk?'<button data-a="yes">'+t('sw_ok')+'</button><button data-a="no">'+t('sw_no')+'</button>':SW.unsaved?'<button data-a="save">'+t('sw_save')+'</button>':'';
   const foot=msg||btns?'<div class="swm'+(swErr&&!swBusy&&!swAsk?' err':'')+'"><span>'+esc(msg)+'</span><div>'+btns+'</div></div>':'';  // 没有提示就不占位
-  box.classList.toggle('hide',!head&&!foot);
-  const html=head+rows+foot;
+  const A=SW.auto||{},as=A.state||'idle';let aMsg='',aBtns='',aErr=false;
+  if(as==='countdown'){aMsg=t('sw_auto_cd',A.target||'Codex',A.countdown??0);aBtns='<button data-a="auto-now">'+t('sw_auto_now')+'</button><button data-a="auto-cancel">'+t('sw_no')+'</button>'}
+  else if(as==='saving'){aMsg=t('sw_auto_saving')}
+  else if(as==='switching'){aMsg=t('sw_auto_switching',A.target||'Codex')}
+  else if(as==='resuming'){aMsg=t('sw_auto_resuming',A.target||'Codex',mmss(A.elapsed||0),A.steps||0);aBtns='<button data-a="auto-stop">'+t('sw_auto_stop')+'</button>'}
+  else if(as==='exhausted'){aMsg=t('sw_auto_exhausted');aErr=true;aBtns='<button data-a="auto-dismiss">'+t('sw_auto_retry')+'</button>'}
+  else if(A.blocked){const bk='sw_e_'+A.blocked;aMsg=t('sw_auto_blocked',(I18N[LANG]||I18N.zh)[bk]?t(bk):A.blocked);aErr=true}
+  else if(A.last_event==='error'){const ek='sw_e_'+A.error;aMsg=t('sw_auto_err',(I18N[LANG]||I18N.zh)[ek]?t(ek):(A.error||''));aErr=true;aBtns='<button data-a="auto-dismiss">'+t('sw_auto_close')+'</button>'}
+  else if(A.last_event==='completed'){aMsg=t('sw_auto_completed',A.last_target||'Codex');aBtns='<button data-a="auto-dismiss">'+t('sw_auto_close')+'</button>'}
+  else if(A.last_event==='switched'){aMsg=t('sw_auto_switched',A.last_target||'Codex');aBtns='<button data-a="auto-dismiss">'+t('sw_auto_close')+'</button>'}
+  else if(A.last_event==='stopped'){aMsg=t('sw_auto_stopped');aBtns='<button data-a="auto-dismiss">'+t('sw_auto_close')+'</button>'}
+  else if(A.last_event==='saved'){aMsg=t('sw_auto_saved');aBtns='<button data-a="auto-dismiss">'+t('sw_auto_close')+'</button>'}
+  const autoFoot=aMsg||aBtns?'<div class="swm'+(aErr?' err':'')+'"><span>'+esc(aMsg)+'</span><div>'+aBtns+'</div></div>':'';
+  box.classList.toggle('hide',!head&&!foot&&!autoFoot);
+  const html=head+rows+foot+autoFoot;
   if(box.dataset.h!==html){box.dataset.h=html;box.innerHTML=html}  // 内容没变不重建，否则点到一半按钮被换掉，这次点击就丢了
 }
 function swAdd(){if(!SW||!SW.enabled)return;swErr='';
@@ -618,7 +648,12 @@ async function swRun(name,...a){swBusy=true;swErr='';swAsk=null;if(S)render(S);
     notify('codex',ok?t('n_switched',sl?sl.label:'Codex'):t('n_switch_failed'),ok?'':t('sw_e_'+swErr))}}
 $('xW').addEventListener('click',e=>{const b=e.target.closest('button');
   if(!b){const r=e.target.closest('.sg[data-id]');if(r){swOpen=swOpen===r.dataset.id?null:r.dataset.id;if(S)render(S)}return}  // 点账号行：展开 / 收起详情，同一时间只开一行
-  if(swBusy)return;const a=b.dataset.a,id=b.dataset.id;
+  const a=b.dataset.a,id=b.dataset.id;
+  if(a==='auto-now'){api('codex_auto_now').then(pullSw);return}
+  if(a==='auto-cancel'){api('codex_auto_cancel').then(pullSw);return}
+  if(a==='auto-stop'){api('codex_auto_stop').then(pullSw);return}
+  if(a==='auto-dismiss'){api('codex_auto_dismiss').then(pullSw);return}
+  if(swBusy)return;
   if(a==='save')swRun('codex_save');
   else if(a==='no'){swAsk=null;swErr='';if(S)render(S)}
   else if(a==='yes'){const k=swAsk;k.kind==='add'?swRun('codex_add',true):swRun('codex_switch',k.id,true)}
@@ -781,7 +816,10 @@ function stripItems(st,Q,alt){
   for(const [k,nm] of [['claude','Claude'],['codex','Codex'],['antigravity','Antigravity']]){if(!en[k])continue;const q=Q[k]||{};
     const it={k,n:nm,v:q.txt||'—',p:q.w?q.w.used:0,pace:q.w?q.w.pace:null,lv:q.lv||(q.w?'ok':''),w:q.w,wk:q.wk};
     if(k==='antigravity')it.rn='AG';  // 环形下面只有 36px 宽
+    const A=k==='codex'&&SW&&SW.auto,as=A&&A.state;
     if(k==='codex'&&swBusy){it.st=t('sw_switching');it.ind=true;it.lv='busy'}
+    else if(k==='codex'&&(as==='countdown'||as==='saving'||as==='switching')){it.st=t('sw_auto_tb');it.ind=true;it.lv='busy'}
+    else if(k==='codex'&&as==='resuming'){it.st=t('sw_resuming_tb',mmss(A.elapsed||0));it.ind=true;it.lv='busy'}
     else if(k==='codex'&&alt&&(q.lv==='warn'||q.lv==='bad'))it.badge=true;  // 另一个身份还有余量：只提示，不自动切
     items.push(it)}
   if(en.local){const L=st.local||{},C=st.lmctl,cs=C&&C.state,gen=!!L.generating,busy=cs==='loading'||cs==='unloading';
@@ -889,7 +927,7 @@ function renderSet(){
     return '<div class="row'+(src[k]?' on':'')+(k==='gpu'?' sub':'')+'" data-k="'+k+'"><span class="ck"></span><span class="rt"><b>'+t(lab)+'</b>'+nb+'<p class="'+(ok?'okt':'')+'">'+detText(k,d)+link+'</p></span></div>'}).join('');
   $('srcRows').querySelectorAll('.row').forEach(r=>r.onclick=e=>{if(e.target.dataset.act==='claude_login'){claudeLoginGo();return}if(e.target.dataset.url){api('open_url',e.target.dataset.url);return}
     saveSet({sources:{[r.dataset.k]:!r.classList.contains('on')}})});
-  $('oRefresh').classList.toggle('on',!!st.claude_refresh);$('oCodex').classList.toggle('on',st.codex_live!==false);$('oDollar').classList.toggle('on',st.codex_dollar!==false);$('oSwitch').classList.toggle('on',!!st.codex_switch);$('swAddRow').classList.toggle('hide',!st.codex_switch);$('oFull').classList.toggle('on',!!st.hide_on_fullscreen);$('oAuto').classList.toggle('on',!!D.autostart);
+  $('oRefresh').classList.toggle('on',!!st.claude_refresh);$('oCodex').classList.toggle('on',st.codex_live!==false);$('oDollar').classList.toggle('on',st.codex_dollar!==false);$('oSwitch').classList.toggle('on',!!st.codex_switch);$('swAddRow').classList.toggle('hide',!st.codex_switch);$('swAutoRow').classList.toggle('hide',!st.codex_switch);$('oAutoSwitch').classList.toggle('on',!!st.codex_auto_switch);const acShow=!!(st.codex_switch&&st.codex_auto_switch);$('swAutoContRow').classList.toggle('hide',!acShow);$('swAutoNote').classList.toggle('hide',!acShow);$('oAutoContinue').classList.toggle('on',st.codex_auto_continue!==false);$('oFull').classList.toggle('on',!!st.hide_on_fullscreen);$('oAuto').classList.toggle('on',!!D.autostart);
   $('mVal').textContent=(st.snap_margin??8)+'px';
   const disp=st.display||'desktop',seg=(id,v)=>document.querySelectorAll('#'+id+' button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
   seg('dispSeg',disp);seg('tbsSeg',st.taskbar_style||'stack');seg('tboSeg',st.taskbar_open||'click');
@@ -920,6 +958,8 @@ $('oRefresh').onclick=()=>saveSet({claude_refresh:!$('oRefresh').classList.conta
 $('oCodex').onclick=()=>saveSet({codex_live:!$('oCodex').classList.contains('on')});
 $('oDollar').onclick=()=>saveSet({codex_dollar:!$('oDollar').classList.contains('on')});
 $('oSwitch').onclick=async()=>{await saveSet({codex_switch:!$('oSwitch').classList.contains('on')});pullSw()};
+$('oAutoSwitch').onclick=async()=>{await saveSet({codex_auto_switch:!$('oAutoSwitch').classList.contains('on')});pullSw()};
+$('oAutoContinue').onclick=async()=>{await saveSet({codex_auto_continue:!$('oAutoContinue').classList.contains('on')});pullSw()};
 $('bSwAdd').onclick=async()=>{closeSet();pinned=false;updPin();await pullSw();swAdd()};  // 回到主界面，确认和提示都在切换列表下面
 $('oFull').onclick=()=>saveSet({hide_on_fullscreen:!$('oFull').classList.contains('on')});
 document.querySelectorAll('#dispSeg button').forEach(b=>b.onclick=()=>saveSet({display:b.dataset.v}));
@@ -970,7 +1010,7 @@ function scheduleOpen(){clearTimeout(openTimer);const can=UI.display==='taskbar'
 document.body.addEventListener('mouseenter',()=>{hover=true;scheduleOpen()});
 document.body.addEventListener('mouseleave',()=>{hover=false;clearTimeout(openTimer);leftAt=Date.now()});
 // 鼠标离开 2.5 秒后收起；固定了、正在切号 / 等确认、模型加载中时不收
-function keepOpen(){const C=S&&S.lmctl;return pinned||swBusy||!!swAsk||!!lmAsk||!!(C&&(C.state==='loading'||C.state==='unloading'))}
+function keepOpen(){const C=S&&S.lmctl,as=SW&&SW.auto&&SW.auto.state;return pinned||swBusy||as==='countdown'||as==='saving'||as==='switching'||!!swAsk||!!lmAsk||!!(C&&(C.state==='loading'||C.state==='unloading'))}
 setInterval(()=>{if(open&&!hover&&!keepOpen()&&Date.now()-leftAt>2500)setOpen(false)},300);
 $('pill').addEventListener('mousedown',e=>{if(e.button!==0)return;dragging=true;downAt=[e.screenX,e.screenY];clearTimeout(openTimer);BD.follow=!!BD.base});
 // 拖动时 pywebview 让窗口跟着鼠标走，窗口位移就是鼠标位移：亚克力的底图先按这个反着挪，松手吸附后由 Python 给准确位置
@@ -1018,7 +1058,11 @@ const q=new URLSearchParams(location.search);
 setLang(q.get('lang')||'auto');setStyle(q.get('style')||'smoke',false);
 if(q.get('open'))setOpen(true);
 setInterval(pull,1000);
-setInterval(()=>{if(open&&!swBusy)pullSw()},3000);
+let swTick=0;
+setInterval(()=>{if(swBusy)return;swTick++;
+  const as=(SW&&SW.auto&&SW.auto.state)||'idle',fast=as==='countdown'||as==='saving'||as==='switching'||as==='resuming';
+  const codexOn=!!(S&&S.enabled&&S.enabled.codex&&SW&&SW.enabled);
+  if(fast||(open&&swTick%3===0)||(codexOn&&swTick%5===0))pullSw()},1000);
 // 开机时 Python 那边可能还很忙，init 偶尔拿不到；拿不到就重试，否则会一直停在默认样式
 window.addEventListener('pywebviewready',async()=>{let i=null;
   for(let n=0;n<30&&!i;n++){i=await api('init');if(!i)await new Promise(r=>setTimeout(r,1000))}

@@ -555,7 +555,7 @@ class CodexSwitcher:
                 raise SwitchError("auth_unknown")
             return self._store(raw, ident, self._meta())
 
-    def switch(self, sid, close=False):
+    def switch(self, sid, close=False, launch=True):
         with self.lock:
             meta = self._meta()
             if sid not in meta:
@@ -573,7 +573,8 @@ class CodexSwitcher:
             if cur != sid:
                 _write_atomic(self.auth_path, target)
             self._carry(_parse(target))
-            self.launcher()
+            if launch:
+                self.launcher()
 
     def _carry(self, ident):
         """出错不影响切号：最坏就是和不做一样，Codex 给新账号单独一份项目。"""
